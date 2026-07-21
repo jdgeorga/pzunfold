@@ -1,6 +1,6 @@
 """Numpy-only Gamma-only unfolding loop (no MPI, no matplotlib)."""
 from dataclasses import dataclass
-from typing import Optional, Sequence
+from typing import Optional
 
 import numpy as np
 
@@ -62,7 +62,7 @@ def unfold(reader, folding, projectors=(), bands=None, batch_size=8, vbm_index=N
     if not np.allclose(row_sums, 1.0, atol=1e-6):
         raise ValueError(f"sum rule violated: rows in [{row_sums.min()}, {row_sums.max()}]")
 
-    energy = reader.eigenvalues_eV[band_start:band_end]
+    energy = reader.eigenvalues_eV[np.asarray(bands, dtype=int)]
     vbm_index = 0 if vbm_index is None else vbm_index
     return UnfoldResult(weight, weight_sz, weight_proj, proj_labels, energy,
                         folding, meta, vbm_index, reader.e_vbm_eV(vbm_index),
