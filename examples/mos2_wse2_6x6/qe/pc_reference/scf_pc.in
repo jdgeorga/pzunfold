@@ -1,0 +1,59 @@
+&CONTROL
+calculation = 'scf'
+verbosity = 'high'
+restart_mode = 'from_scratch'
+outdir = '<OUTDIR>'
+prefix = 'MoS2-WSe2-pc'
+tprnfor = .true.
+max_seconds = 3000
+etot_conv_thr = 1e-5
+forc_conv_thr = 1e-4
+disk_io = 'low'
+pseudo_dir = '<PSEUDO_DIR>'
+tefield = .true.
+dipfield = .true.
+/
+&SYSTEM
+ibrav = 0
+ntyp = 4
+ecutwfc = 80.0
+ecutrho = 320.0
+nat = 6
+edir = 3
+emaxpos = 0.0
+noncolin = .true.
+lspinorb = .true.
+nbnd = 90
+/
+&ELECTRONS
+conv_thr = 1e-8
+mixing_mode = 'local-TF'
+mixing_beta = 0.7
+diagonalization = 'rmm-davidson'
+electron_maxstep = 300
+mixing_ndim = 8
+/
+&IONS
+ion_dynamics = 'bfgs'
+/
+ATOMIC_SPECIES
+Mo 95.94 Mo_ONCV_PBE_FR-1.0.upf
+S 32.06 S_ONCV_PBE_FR-1.1.upf
+W 183.84 W_ONCV_PBE_FR-1.0.upf
+Se 78.96 Se_ONCV_PBE_FR-1.1.upf
+
+K_POINTS automatic
+6 6 1 0 0 0
+
+CELL_PARAMETERS (angstrom)
+3.2547880800 0.0000000000 0.0000000000
+-1.6257682700 2.8159132500 0.0000000000
+0.0000000000 0.0000000000 30.0000000000
+
+ATOMIC_POSITIONS (angstrom)
+Mo 0.00000000 0.00000000 8.89685614
+S 1.62793596 0.93863775 10.45106484
+S 1.62793596 0.93863775 7.34479681
+W 1.62793596 0.93863775 15.34590214
+Se 0.00000000 0.00000000 17.04770236
+Se 0.00000000 0.00000000 13.64217587

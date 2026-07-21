@@ -1,0 +1,59 @@
+cff-version: 1.2.0
+message: >-
+  If you use pzunfold, please cite this software AND the Popescu-Zunger
+  method paper it implements (listed under "references" below and in
+  README.md) -- pzunfold contributes no new unfolding theory of its own.
+type: software
+title: pzunfold
+version: 0.1.0
+date-released: 2026-07-20
+abstract: >-
+  A lightweight, pip-installable tool for recovering a primitive-cell
+  effective band structure from a Gamma-only supercell DFT calculation
+  using the Popescu-Zunger method, without recomputing the primitive
+  cell.
+authors:
+  - family-names: Georgaras
+    given-names: Johnathan
+    email: jdgeorga@stanford.edu
+license: BSD-3-Clause
+repository-code: "https://github.com/jdgeorga/pzunfold"
+url: "https://github.com/jdgeorga/pzunfold"
+keywords:
+  - band unfolding
+  - effective band structure
+  - Popescu-Zunger
+  - density functional theory
+  - Quantum ESPRESSO
+  - supercell
+references:
+  - type: article
+    title: >-
+      Extracting E versus k effective band structure from supercell
+      calculations on alloys and impurities
+    authors:
+      - family-names: Popescu
+        given-names: Voicu
+      - family-names: Zunger
+        given-names: Alex
+    journal: Physical Review B
+    volume: "85"
+    issue: "8"
+    year: 2012
+    pages: "085201"
+    doi: 10.1103/PhysRevB.85.085201
+    notes: Primary method reference (Eq. 15) that pzunfold implements.
+  - type: article
+    title: Effective Band Structure of Random Alloys
+    authors:
+      - family-names: Popescu
+        given-names: Voicu
+      - family-names: Zunger
+        given-names: Alex
+    journal: Physical Review Letters
+    volume: "104"
+    issue: "23"
+    year: 2010
+    pages: "236403"
+    doi: 10.1103/PhysRevLett.104.236403
+    notes: Foundational effective-band-structure / spectral-weight paper.

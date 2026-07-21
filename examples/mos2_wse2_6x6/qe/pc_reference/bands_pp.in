@@ -1,0 +1,6 @@
+&BANDS
+prefix = 'MoS2-WSe2-pc'
+outdir = '<OUTDIR>'
+filband = 'pc_bands.dat'
+lsym = .false.
+/
