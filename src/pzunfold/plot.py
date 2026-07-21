@@ -20,9 +20,11 @@ Five figure kinds, dispatched by `run_plot(args)` on `args.kind`:
   proj     path EBS colored by the first `weight_proj` column (requires
            weight_proj/proj_labels -- not present unless the kernel was run
            with a spatial Projector, e.g. LayerZProjector)
-  overlay  PC-reference band overlay -- NOT implemented in v1 (needs an
-           external gold-bands file outside the schema); raises SystemExit
-           with a pointer to docs/roadmap.md.
+  overlay  PC-reference band overlay: connected PC bands (from
+           `pzunfold pc-connect`, layer-colored by borrowing/interpolating
+           the SC unfolded layer fraction) plus unfolded SC states as
+           horizontal layer-colored bars. Requires --connected and a
+           2-projector weight_proj/proj_labels (e.g. --layer unfold).
 """
 import os
 
@@ -33,6 +35,8 @@ matplotlib.use(os.environ.get("MPLBACKEND", "Agg"))
 import matplotlib.pyplot as plt  # noqa: E402
 import matplotlib.font_manager as fm  # noqa: E402
 from matplotlib.colors import Normalize, TwoSlopeNorm  # noqa: E402
+from matplotlib.collections import LineCollection  # noqa: E402
+from matplotlib.colors import LinearSegmentedColormap  # noqa: E402
 
 from .writer import read_h5  # noqa: E402
 from .geometry import high_symmetry_fracs  # noqa: E402
@@ -535,6 +539,95 @@ def plot_proj_path_ebs(h5data, path, energy_axis, emin, emax, wmin, outpath,
 
 
 # --------------------------------------------------------------------------- #
+# Figure: PC-reference overlay -- connected PC bands (layer-colored, borrowed
+# from the SC unfolded weights) + unfolded SC states as horizontal bars
+# --------------------------------------------------------------------------- #
+# soft WSe2(blue, f=0) -> deep purple (0.5) -> MoS2(red, f=1)
+_OVERLAY_CMAP = LinearSegmentedColormap.from_list(
+    "pz_layer", [(0.0, (0.26, 0.45, 0.78)), (0.5, (0.33, 0.10, 0.45)),
+                 (1.0, (0.84, 0.30, 0.31))])
+
+
+def _f_to_rgb(f):
+    f = np.clip(np.asarray(f, dtype=float), 0.0, 1.0)
+    return np.asarray(_OVERLAY_CMAP(f))[..., :3]
+
+
+def plot_overlay(h5data, connected, path, e_vbm_eV, emin, emax,
+                 wthr, ematch, tick_hw, outpath, dpi):
+    """Connected PC bands (layer-colored, borrowed+interpolated from SC) +
+    unfolded SC states as horizontal layer-colored bars."""
+    eps = 1e-12
+    weight = h5data["weight"]; wp = h5data["weight_proj"]
+    proj_labels = h5data["proj_labels"]
+    Esc = h5data["energy"] - e_vbm_eV
+    xk = path["xpath"]; idx = path["idx"]; ticks = path["labels"]
+
+    # connected PC bands, VBM-aligned, PC kdist rescaled onto the SC path length
+    kd = np.asarray(connected["kdist"], dtype=float)
+    Epc = np.asarray(connected["energy_eV"], dtype=float) - float(connected["attrs"]["pc_vbm_eV"])
+    x_lo, x_hi = float(xk.min()), float(xk.max())
+    kd_scaled = x_lo + (kd - kd.min()) * (x_hi - x_lo) / (kd.max() - kd.min())
+    nk, nb = Epc.shape
+
+    # borrow SC layer fraction at each folding point, per connected band
+    kf_idx = np.array([int(np.argmin(np.abs(kd_scaled - x))) for x in xk])
+    f_node = np.full((nb, len(xk)), np.nan)
+    for i, col in enumerate(idx):
+        sc = np.where(weight[:, col] > wthr)[0]
+        if sc.size == 0:
+            continue
+        sc_f = wp[sc, col, 0] / np.maximum(weight[sc, col], eps)
+        for b in range(nb):
+            de = np.abs(Esc[sc] - Epc[kf_idx[i], b])
+            m = int(np.argmin(de))
+            if de[m] <= ematch:
+                f_node[b, i] = sc_f[m]
+    # interpolate f along each band between known folding x
+    f_k = np.full((nk, nb), np.nan)
+    for b in range(nb):
+        known = np.where(np.isfinite(f_node[b]))[0]
+        if known.size == 0:
+            continue
+        xk_known = xk[known]; f_known = f_node[b, known]
+        order = np.argsort(xk_known); xk_known, f_known = xk_known[order], f_known[order]
+        inside = (kd_scaled >= xk_known[0] - 1e-9) & (kd_scaled <= xk_known[-1] + 1e-9)
+        f_k[inside, b] = (f_known[0] if known.size == 1
+                          else np.interp(kd_scaled[inside], xk_known, f_known))
+
+    fig, ax = plt.subplots(figsize=(7.8, 8.2))
+    grey = (0.72, 0.72, 0.72)
+    for b in range(nb):
+        pts = np.column_stack([kd_scaled, Epc[:, b]])
+        segs = np.stack([pts[:-1], pts[1:]], axis=1)
+        fmid = 0.5 * (f_k[:-1, b] + f_k[1:, b])
+        cols = np.empty((segs.shape[0], 3)); valid = np.isfinite(fmid)
+        cols[valid] = _f_to_rgb(fmid[valid]); cols[~valid] = grey
+        ax.add_collection(LineCollection(segs, colors=cols, linewidths=1.6, zorder=2))
+
+    for i, col in enumerate(idx):
+        sc = np.where(weight[:, col] > wthr)[0]
+        for b in sc:
+            E = Esc[b]
+            if not (emin <= E <= emax):
+                continue
+            fr = wp[b, col, 0] / max(weight[b, col], eps)
+            ax.plot([xk[i] - tick_hw, xk[i] + tick_hw], [E, E],
+                    color=_f_to_rgb(np.array(fr)), lw=3.0, solid_capstyle="butt", zorder=4)
+
+    _draw_path_corners(ax, ticks, "k", absolute=False)
+    ax.set_xlim(xk.min(), xk.max()); ax.set_ylim(emin, emax)
+    ax.set_ylabel(r"Energy $-\, E_{\mathrm{VBM}}$ (eV)")
+    ax.set_title("PC-reference overlay: connected PC bands + unfolded bars (layer-colored)")
+    hi = proj_labels[0]; lo = proj_labels[1]
+    sm = plt.cm.ScalarMappable(cmap=_OVERLAY_CMAP, norm=Normalize(0, 1)); sm.set_array([])
+    cb = fig.colorbar(sm, ax=ax, pad=0.02); cb.set_ticks([0, 0.5, 1])
+    cb.set_ticklabels([lo, "50/50", hi]); cb.set_label("layer fraction")
+    fig.tight_layout(); fig.savefig(outpath, dpi=dpi, bbox_inches="tight"); plt.close(fig)
+    return outpath
+
+
+# --------------------------------------------------------------------------- #
 # Dispatch
 # --------------------------------------------------------------------------- #
 DEFAULT_SIGMA = 0.03
@@ -596,10 +689,23 @@ def run_plot(args):
         plot_proj_path_ebs(h5data, path, energy_axis, emin, emax, DEFAULT_WMIN,
                            outpath, DEFAULT_DPI, absolute=False)
     elif kind == "overlay":
-        raise SystemExit(
-            "overlay requires a --pc-bands reference file (not in v1; see "
-            "docs/roadmap.md)"
-        )
+        if getattr(args, "connected", None) is None:
+            raise SystemExit("--kind overlay requires --connected <connected-bands.h5> "
+                             "(produce it with `pzunfold pc-connect`)")
+        _require(h5data, "weight_proj", args.input, kind)
+        _require(h5data, "proj_labels", args.input, kind)
+        if len(h5data["proj_labels"]) != 2:
+            raise SystemExit("overlay layer coloring needs exactly 2 projectors "
+                             f"(got {len(h5data['proj_labels'])}); rerun unfold with a 2-layer projector")
+        from .pc_connect import read_connected_h5
+        connected = read_connected_h5(args.connected)
+        path = build_hs_path(h5data["kfrac_pc"], h5data["kcart"])
+        emin, emax = resolve_ewindow(args, e_vbm_eV)
+        tick_hw = args.tick_halfwidth if getattr(args, "tick_halfwidth", None) \
+            else 0.02 * (float(path["xpath"].max()) - float(path["xpath"].min()))
+        plot_overlay(h5data, connected, path, e_vbm_eV, emin, emax,
+                     getattr(args, "wthr", 0.2), getattr(args, "ematch", 0.05),
+                     tick_hw, outpath, DEFAULT_DPI)
     else:
         raise SystemExit(f"unknown --kind {kind!r}")
 

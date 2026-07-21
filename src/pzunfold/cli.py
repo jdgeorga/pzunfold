@@ -26,6 +26,11 @@ def _add_plot(sub):
     p.add_argument("--outdir", default=None)
     p.add_argument("--emin", type=float, default=None)
     p.add_argument("--emax", type=float, default=None)
+    p.add_argument("--connected", default=None, help="connected-bands HDF5 (for --kind overlay)")
+    p.add_argument("--wthr", type=float, default=0.2, help="min SC weight to draw a bar (overlay)")
+    p.add_argument("--ematch", type=float, default=0.05, help="eV tol for borrowing SC layer color (overlay)")
+    p.add_argument("--tick-halfwidth", type=float, default=None, dest="tick_halfwidth",
+                   help="half-width of unfolded bars in path x-units (overlay; default 0.02*path length)")
 
 
 def _add_pc_connect(sub):
