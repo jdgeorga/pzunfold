@@ -9,7 +9,7 @@ from ..projectors import LayerZProjector
 
 
 def _parse_M(s):
-    parts = [int(x) for x in s.split(",")]
+    parts = [int(x.strip()) for x in s.split(",")]
     if len(parts) != 3:
         raise ValueError(f"--M needs 3 comma-separated ints, got {s!r}")
     return np.diag(parts)
@@ -18,8 +18,10 @@ def _parse_M(s):
 def _build_projectors(args):
     projs = []
     if args.layer:
-        boundaries = [float(x) for x in args.layer_boundaries.split(",")] if args.layer_boundaries else [0.5]
-        labels = args.layer_labels.split(",") if args.layer_labels else ["layer0", "layer1"]
+        if args.nz is None:
+            raise SystemExit("--layer requires --nz (the FFT-grid z length used when the wavefunction was generated)")
+        boundaries = [float(x.strip()) for x in args.layer_boundaries.split(",")] if args.layer_boundaries else [0.5]
+        labels = [s.strip() for s in args.layer_labels.split(",")] if args.layer_labels else ["layer0", "layer1"]
         projs.append(LayerZProjector(boundaries, labels, nz=args.nz))
     return projs
 
@@ -30,7 +32,7 @@ def run_unfold(args):
     folding = Folding(reader.meta.sc_cell, M)
     bands = None
     if args.band_start is not None or args.band_end is not None:
-        b0 = args.band_start or 0
+        b0 = args.band_start if args.band_start is not None else 0
         b1 = args.band_end if args.band_end is not None else reader.meta.nbnd
         bands = list(range(b0, b1))
     res = unfold(reader, folding, projectors=_build_projectors(args),
