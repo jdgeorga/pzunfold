@@ -28,11 +28,22 @@ def _add_plot(sub):
     p.add_argument("--emax", type=float, default=None)
 
 
+def _add_pc_connect(sub):
+    p = sub.add_parser("pc-connect",
+                       help="untangle PC reference bands via eigenvector overlaps")
+    p.add_argument("--pc-prefix", required=True, dest="pc_prefix",
+                   help="PC bands-calc save prefix WITHOUT .save")
+    p.add_argument("--n-wfc", type=int, default=None, dest="n_wfc",
+                   help="number of wfc files (default: inferred from the XML)")
+    p.add_argument("-o", "--output", required=True, help="connected-bands HDF5 output")
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(prog="pzunfold")
     sub = parser.add_subparsers(dest="cmd", required=True)
     _add_unfold(sub)
     _add_plot(sub)
+    _add_pc_connect(sub)
     args = parser.parse_args(argv)
 
     if args.cmd == "unfold":
@@ -44,4 +55,7 @@ def main(argv=None):
     if args.cmd == "plot":
         from .plot import run_plot
         return run_plot(args)
+    if args.cmd == "pc-connect":
+        from .pc_connect import run_pc_connect
+        return run_pc_connect(args)
     return 1
