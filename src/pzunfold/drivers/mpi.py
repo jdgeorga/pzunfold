@@ -1,0 +1,64 @@
+"""MPI band-parallel driver. mpi4py is imported lazily inside run_unfold_mpi so
+the core stays import-clean on machines without an MPI runtime."""
+import numpy as np
+
+from ..io.qe import QEHDF5Reader
+from ..folding import Folding
+from ..unfolder import unfold
+from ..writer import write_h5
+from .serial import _parse_M, _build_projectors
+
+
+def run_unfold_mpi(args):
+    from mpi4py import MPI  # lazy: only when --parallel is requested
+    comm = MPI.COMM_WORLD
+    rank, size = comm.Get_rank(), comm.Get_size()
+
+    reader = QEHDF5Reader(args.prefix)
+    M = _parse_M(args.M)
+    folding = Folding(reader.meta.sc_cell, M)
+    nbnd = reader.meta.nbnd
+    b0 = args.band_start or 0
+    b1 = args.band_end if args.band_end is not None else nbnd
+
+    all_bands = list(range(b0, b1))
+    my_bands = all_bands[rank::size]  # round-robin; contiguous also fine
+    projs = _build_projectors(args)
+    res_local = unfold(reader, folding, projectors=projs, bands=my_bands,
+                       batch_size=args.batch_size, vbm_index=args.vbm_index) \
+        if my_bands else None
+
+    gathered = comm.gather((my_bands, res_local), root=0)
+    if rank != 0:
+        return 0
+
+    # Reassemble in global band order on rank 0.
+    nk = folding.nk
+    weight = np.zeros((len(all_bands), nk))
+    weight_sz = np.zeros((len(all_bands), nk)) if reader.meta.npol >= 2 else None
+    energy = np.zeros(len(all_bands))
+    proj_labels, weight_proj = (), None
+    index = {b: i for i, b in enumerate(all_bands)}
+    for bands_i, res_i in gathered:
+        if res_i is None:
+            continue
+        proj_labels = res_i.proj_labels
+        if res_i.weight_proj is not None and weight_proj is None:
+            weight_proj = np.zeros((len(all_bands), nk, res_i.weight_proj.shape[2]))
+        for j, b in enumerate(bands_i):
+            gi = index[b]
+            weight[gi] = res_i.weight[j]
+            if weight_sz is not None:
+                weight_sz[gi] = res_i.weight_sz[j]
+            if weight_proj is not None:
+                weight_proj[gi] = res_i.weight_proj[j]
+            energy[gi] = res_i.energy[j]
+
+    from ..unfolder import UnfoldResult
+    merged = UnfoldResult(weight, weight_sz, weight_proj, proj_labels, energy,
+                          folding, reader.meta,
+                          0 if args.vbm_index is None else args.vbm_index,
+                          reader.e_vbm_eV(args.vbm_index or 0), b0, b1)
+    write_h5(merged, args.output)
+    print(f"[rank 0] wrote {args.output}: weight {weight.shape}")
+    return 0
