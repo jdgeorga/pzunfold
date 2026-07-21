@@ -13,9 +13,18 @@ def test_hartree_constant():
 
 def test_core_has_no_heavy_imports():
     # Core must import without matplotlib/mpi4py present at import time.
+    # Checked in a FRESH subprocess: pytest's own collection step imports
+    # every test module up front (including test_plot_smoke.py, which
+    # imports pzunfold.plot -> matplotlib), so an in-process sys.modules
+    # check here would spuriously fail depending on which other test files
+    # happen to be collected in the same session -- that is a pytest
+    # collection artifact, not a real import-hygiene regression in
+    # pzunfold itself (matplotlib is still imported only by plot.py).
+    import subprocess
     import sys
-    import importlib
-    for mod in ("pzunfold", "pzunfold.constants"):
-        importlib.import_module(mod)
-    assert "mpi4py" not in sys.modules
-    assert "matplotlib" not in sys.modules
+    code = (
+        "import pzunfold, pzunfold.constants, sys; "
+        "assert 'mpi4py' not in sys.modules; "
+        "assert 'matplotlib' not in sys.modules"
+    )
+    subprocess.run([sys.executable, "-c", code], check=True)
