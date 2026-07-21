@@ -229,7 +229,7 @@ hardcoded site values (`REPO=/pscratch/...`, `-A m2651`, `$HOME/fonts`, `REPO_RO
 - License: BSD-3-Clause.
 - Push: create GitHub repo + push via `gh` after local build is complete and reviewed; the push
   is confirmed with the user first (needs `gh` auth).
-- **Cleanup note:** `docs/superpowers/` (this process spec) is a development artifact — decide at
+- **Cleanup note:** `docs/design/` (this process spec) is a development artifact — decide at
   push time whether to keep it as internal design docs or strip it from the public tree.
 
 ## 12. References (for CITATION.cff + docs/methods.md)
