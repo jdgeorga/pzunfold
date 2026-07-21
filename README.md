@@ -69,8 +69,12 @@ pzunfold unfold --prefix <QE_PREFIX> --M 6,6,1 --vbm-index <VBM_BAND_INDEX> \
     [--parallel] \
     -o out.h5
 
-pzunfold plot --input out.h5 --kind {path,grid,spin,proj} [--emin E --emax E]
+pzunfold plot --input out.h5 --kind {path,grid,spin,proj,overlay} [--emin E --emax E]
 ```
+
+`overlay` (PC-reference band overlay) is accepted by the CLI but is a
+deferred stub in v1 — it raises immediately with a pointer to
+`docs/roadmap.md`; see there for what it would take.
 
 `<QE_PREFIX>` is the path to a `<QE_PREFIX>.save/` directory (without
 `.save`) written by `pw.x`. Full CLI reference: `pzunfold unfold --help` /

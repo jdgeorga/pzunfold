@@ -53,12 +53,13 @@ number of folding PC k-points (`Folding.nk`).
 | `e_vbm_eV` | float | The eigenvalue (eV) at `vbm_index`, i.e. `energy[vbm_index]` reproduced as an attribute so consumers don't need to re-index `energy`. Used by `pzunfold plot` to build the VBM-relative energy axis. |
 | `alat_bohr` | float | The QE `alat` lattice parameter (Bohr) of the *supercell* structure, taken from `data-file-schema.xml`. |
 
-Note: the design spec's draft schema (`docs/superpowers/specs/*design.md` §5)
-additionally lists a `prefix` root attribute; the current `writer.py` does
-**not** write it (this document describes the actual on-disk file, not the
-draft). If you need to record which `--prefix` produced a given output,
-capture it externally (filename, or your own driver script) for now — this
-is a candidate additive attribute for a future schema revision.
+Note: a `prefix` root attribute (recording which `--prefix` produced a
+given output) was considered during design but the current `writer.py`
+does **not** write it (this document describes the actual on-disk file,
+not an aspirational one). If you need to record which `--prefix` produced
+a given output, capture it externally (filename, or your own driver
+script) for now — this is a candidate additive attribute for a future
+schema revision.
 
 ## None-conditional datasets, summarized
 

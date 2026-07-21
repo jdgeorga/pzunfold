@@ -53,9 +53,8 @@ quickstart.
   changed shape/dtype/meaning of an existing one). Purely additive changes
   (a new optional dataset) do not require a version bump.
 - Add or update a test alongside any behavior change — this project follows
-  test-driven development (see the `.superpowers/sdd/task-*-brief.md` files
-  for the historical pattern: write the test first, watch it fail, then
-  implement).
+  test-driven development: write the test first, watch it fail, then
+  implement the minimal change that makes it pass.
 - No site-specific paths, accounts, or environment assumptions in anything
   committed (`docs/hpc.md` uses only placeholders like `<ACCOUNT>`; example
   QE decks use placeholders like `<PSEUDO_DIR>`/`<OUTDIR>`) — this is a

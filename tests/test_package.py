@@ -27,4 +27,5 @@ def test_core_has_no_heavy_imports():
         "assert 'mpi4py' not in sys.modules; "
         "assert 'matplotlib' not in sys.modules"
     )
-    subprocess.run([sys.executable, "-c", code], check=True)
+    out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True)
+    assert out.returncode == 0, out.stderr

@@ -28,3 +28,40 @@ def test_plot_path_smoke(tmp_path):
     assert rc == 0
     assert any(f.startswith("ebs_path") and f.endswith(".png")
                for f in os.listdir(tmp_path))
+
+
+def test_plot_grid_smoke(tmp_path):
+    os.environ["MPLBACKEND"] = "Agg"
+    r = QEHDF5Reader(FIX)
+    res = unfold(r, Folding(r.meta.sc_cell, np.diag([6, 6, 1])), vbm_index=0)
+    h5 = tmp_path / "g.h5"; write_h5(res, str(h5))
+    rc = run_plot(_Args(str(h5), "grid", str(tmp_path)))
+    assert rc == 0
+    assert any(f.startswith("ebs_grid") and f.endswith(".png")
+               for f in os.listdir(tmp_path))
+
+
+def test_plot_spin_smoke(tmp_path):
+    os.environ["MPLBACKEND"] = "Agg"
+    r = QEHDF5Reader(FIX)
+    res = unfold(r, Folding(r.meta.sc_cell, np.diag([6, 6, 1])), vbm_index=0)
+    h5 = tmp_path / "s.h5"; write_h5(res, str(h5))
+    rc = run_plot(_Args(str(h5), "spin", str(tmp_path)))
+    assert rc == 0
+    assert any(f.startswith("ebs_spin") and f.endswith(".png")
+               for f in os.listdir(tmp_path))
+
+
+def test_plot_proj_smoke(tmp_path):
+    from pzunfold.projectors import LayerZProjector
+
+    os.environ["MPLBACKEND"] = "Agg"
+    r = QEHDF5Reader(FIX)
+    res = unfold(r, Folding(r.meta.sc_cell, np.diag([6, 6, 1])),
+                 projectors=[LayerZProjector([0.5], ["MoS2", "WSe2"], nz=4)],
+                 vbm_index=0)
+    h5 = tmp_path / "pr.h5"; write_h5(res, str(h5))
+    rc = run_plot(_Args(str(h5), "proj", str(tmp_path)))
+    assert rc == 0
+    assert any(f.startswith("ebs_proj") and f.endswith(".png")
+               for f in os.listdir(tmp_path))

@@ -4,11 +4,10 @@
 diagonal SC→PC transform `M`, Quantum ESPRESSO wavefunctions only. This scope
 was chosen because it is exactly what the tool has been validated against
 (the MoS₂/WSe₂ 6×6 heterobilayer study it was extracted from) and because the
-architecture (`docs/superpowers/specs/2026-07-20-pzunfold-design.md` §3,
-"generalization seams") was deliberately shaped so every item below is an
-**additive** extension — a new class, a relaxed validation, a new optional
-dataset — never a breaking change to the schema (`docs/schema.md`) or the
-public API.
+architecture was deliberately shaped with "generalization seams" so every
+item below is an **additive** extension — a new class, a relaxed
+validation, a new optional dataset — never a breaking change to the
+schema (`docs/schema.md`) or the public API.
 
 Items are roughly in the order they'd be tackled, not a commitment or
 timeline.
@@ -138,3 +137,33 @@ from.
   (`weight_proj.sum(axis=2) == weight` exactly, enforced by
   `pzunfold.writer.write_h5`) so the schema's invariant continues to hold
   for any future projector, not just the layer one.
+
+## 5. `overlay` plot kind (PC-reference band overlay)
+
+**What's missing:** `pzunfold plot --kind overlay` is accepted by the CLI
+(`pzunfold.cli`'s `--kind` choices include `overlay`) but
+`pzunfold.plot.run_plot` immediately raises `SystemExit` for it — it is a
+documented stub, not implemented in v1. The intent (see
+`examples/mos2_wse2_6x6/README.md` "PC overlay" and `run_unfold.sh`) is a
+figure that overlays the unfolded EBS on an independently-computed
+primitive-cell reference band structure (e.g. QE `bands.x` gnuplot output,
+as committed for the MoS₂/WSe₂ example at
+`examples/mos2_wse2_6x6/qe/pc_reference/pc_bands.dat.gnu`), as a visual
+correctness check.
+
+**What it would take:**
+- A reference-bands file format is not part of the `pzunfold` output schema
+  (`docs/schema.md`) and deliberately so — it comes from a *different* DFT
+  calculation (the primitive cell run directly), not from `pzunfold unfold`.
+  This kind therefore needs a new CLI input (e.g. `--pc-bands <file>`) and a
+  small loader for whatever format that reference happens to be in (QE
+  `bands.x` gnuplot output first, since that's the one worked example that
+  exists today).
+- The overlay plot itself is otherwise straightforward given
+  `pzunfold.plot.build_hs_path`/`plot_path_ebs` as a starting point: the
+  primitive-cell reference bands are drawn as line curves on the same
+  Γ-M-K-Γ path/energy axes already used by the `path` kind, VBM-aligned the
+  same way.
+- Until this lands, the sub-meV agreement check described in
+  `examples/mos2_wse2_6x6/README.md` is done manually (load both files with
+  `pzunfold.writer.read_h5` + `numpy.loadtxt`, align on VBM yourself).
