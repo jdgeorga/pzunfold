@@ -92,3 +92,51 @@ d["attrs"]["e_vbm_eV"] # float
 
 `read_h5` decodes byte-string attributes/`proj_labels` to `str` for you; all
 numeric datasets come back as plain `numpy.ndarray`.
+
+## Connected-bands file (`pc-connect` output)
+
+`pzunfold pc-connect` reads an independently-computed primitive-cell (PC)
+reference bands calculation (QE `data-file-schema.xml` + `wfc*.hdf5`) and
+writes a **separate** HDF5 file — not a `pzunfold unfold` output, and not
+part of the schema above — that untangles the raw index-ordered eigenvalues
+into continuous "smooth bands" through crossings, using adjacent-k
+eigenvector-overlap tracking (`pzunfold.pc_connect.track_bands`; see the
+module docstring for the overlap-matrix/Hungarian-assignment method). This is
+the input `pzunfold plot --kind overlay --connected <this file>` needs for
+the PC-reference line curves. Written by `pzunfold.pc_connect.write_connected_h5`,
+read by `pzunfold.pc_connect.read_connected_h5`.
+
+### Datasets
+
+| Name | Shape | dtype | Meaning |
+|---|---|---|---|
+| `kdist` | `(n_k,)` | float64 | Cumulative Cartesian k-path distance (arbitrary but self-consistent units — the `overlay` plot kind rescales this onto the SC unfolded-EBS path length before drawing). |
+| `energy_eV` | `(n_k, n_bnd)` | float64 | Smooth-band eigenvalues in eV, **raw / unshifted** (not VBM-relative — subtract `pc_vbm_eV` yourself, or let `pzunfold plot --kind overlay` do it), reordered per band index `b` via `orig_idx` so each column traces one continuous curve through crossings. |
+| `orig_idx` | `(n_k, n_bnd)` | int | `orig_idx[k, b]` = the raw (as-printed-by-pw.x, energy-sorted-per-k but not band-connected) band index at k-point `k` that belongs to smooth band `b`. `orig_idx[0] = arange(n_bnd)` by construction. |
+
+### Attributes (`h5py.File(...).attrs`)
+
+| Attribute | Type | Meaning |
+|---|---|---|
+| `schema_version` | str, `"1.0"` | This section's version (independent of the main unfolding-result schema's `schema_version` above — same string value in v1, but a different file `kind`). |
+| `kind` | str, `"pc_connected"` | Discriminator so a reader can tell this apart from a `pzunfold unfold` output (which has no `kind` attribute at all) before assuming any dataset names. |
+| `pzunfold_version` | str | `pzunfold.__version__` at write time. |
+| `pc_vbm_eV` | float | The PC calculation's `highestOccupiedLevel` (from `data-file-schema.xml`), Hartree converted to eV. Used by `pzunfold plot --kind overlay` to VBM-align the PC reference curves the same way the SC side is VBM-aligned. |
+| `n_k` | int | Same as `energy_eV.shape[0]` / `kdist.shape[0]`. |
+| `n_bnd` | int | Same as `energy_eV.shape[1]`. |
+| `n_swaps_total` | int | Total number of band-index swaps `track_bands` applied across all adjacent-k pairings (a diagnostic for how tangled the raw ordering was; 0 would mean no crossings needed untangling). |
+| `max_jump_before_eV` | float | `max` over all bands and adjacent k-pairs of `|E[k+1] - E[k]|` in the **raw**, un-untangled index ordering — large values here indicate crossings that would tangle a naive index-connected plot. |
+| `max_jump_after_eV` | float | Same quantity after untangling (`orig_idx`-reordered `energy_eV`); should be small compared to `max_jump_before_eV` if the tracking worked. |
+| `pc_prefix` | str | The `--pc-prefix` value the connected file was built from (i.e. which PC bands-calc `.save/` directory produced it), recorded for provenance. |
+
+### Minimal reader example
+
+```python
+from pzunfold.pc_connect import read_connected_h5
+
+c = read_connected_h5("connected.h5")
+c["kdist"]              # (n_k,) float64
+c["energy_eV"]           # (n_k, n_bnd) float64, band-connected
+c["attrs"]["pc_vbm_eV"]  # float
+c["attrs"]["kind"]       # "pc_connected"
+```

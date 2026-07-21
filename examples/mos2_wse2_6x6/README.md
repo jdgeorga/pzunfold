@@ -54,11 +54,11 @@ MoS₂/WSe₂ heterobilayer:
   supercell where the folding is no longer exact by symmetry. The gold
   reference curve for this check is committed at
   `qe/pc_reference/pc_bands.dat.gnu` (QE `bands.x` gnuplot output,
-  k-path-distance vs. energy per band); `pzunfold`'s own overlay plot kind
-  is not implemented in v1 (`docs/roadmap.md`) — comparing against this gold
-  file today means loading both files yourself (`pzunfold.writer.read_h5` +
-  `numpy.loadtxt`) and aligning on VBM, per the note in
-  `qe/pc_reference/` below.
+  k-path-distance vs. energy per band). `pzunfold plot --kind overlay` (see
+  "Overlay" below) renders this comparison directly — connected, untangled
+  PC reference bands plus the unfolded SC states as layer-colored bars on the
+  same Γ-M-K-Γ axes — rather than requiring you to load both files yourself
+  and align on VBM by hand.
 
 See `docs/methods.md` for the general derivation and `docs/schema.md` for
 exactly what `pzunfold unfold` writes.
@@ -89,6 +89,9 @@ exactly what `pzunfold unfold` writes.
    (`qe/pc_reference/pc_bands.dat.gnu`) so you don't have to re-run it just
    to see the reference curve shape; re-run it yourself only if you want to
    reproduce the DFT calculation from scratch.
+5. **(Optional) Overlay** — untangle the PC reference into a connected-bands
+   file and plot it against the unfolded SC states directly; see "Overlay"
+   below.
 
 `examples/mos2_wse2_6x6/run_unfold.sh` runs steps 1–3 end to end with the
 placeholders above exposed as environment variables (`QE_PREFIX`, `OUTDIR`,
@@ -96,12 +99,64 @@ placeholders above exposed as environment variables (`QE_PREFIX`, `OUTDIR`,
 path, no hardcoded HPC allocation flag, and no repo-local package cache
 baked in.
 
+## Overlay
+
+`pzunfold plot --kind overlay` overlays the SC-unfolded EBS with the PC
+reference band structure directly, as the sub-meV correctness check for this
+system (see "Sub-meV agreement" above) rather than a manual
+`read_h5`/`numpy.loadtxt` comparison. It is a two-step pipeline:
+
+1. **`pc-connect`** untangles the PC reference's raw index-ordered
+   eigenvalues (which flip index at band crossings) into continuous bands,
+   using eigenvector-overlap tracking across the PC calculation's own
+   `wfc*.hdf5` files:
+   ```bash
+   pzunfold pc-connect --pc-prefix <PC_PREFIX> -o connected.h5
+   ```
+   `<PC_PREFIX>` is the PC bands-calc save prefix without `.save` (i.e. the
+   same PC reference calculation described in Pipeline step 4 above,
+   `qe/pc_reference/`). This step benefits from the optional `[connect]`
+   extra (`scipy`, for the Hungarian assignment); without it, `pc-connect`
+   falls back to a greedy assignment.
+2. **`plot --kind overlay`** draws the connected PC bands (layer-colored by
+   the SC-unfolded layer fraction borrowed from the nearest folding point)
+   together with the unfolded SC states as horizontal layer-colored bars:
+   ```bash
+   pzunfold plot --kind overlay --input unfold_weights_6x6.h5 --connected connected.h5
+   ```
+
+**Runs offline against the shipped fixtures.** `overlay/connected_n0.h5` (the
+`pc-connect` output for this system's *undoped* `n=0` case) and
+`overlay/weights_n0_window.h5` (the matching unfolded SC weights, in
+`pzunfold` schema with a 2-projector layer split) are committed small
+fixtures, so `overlay/run_overlay.sh` demonstrates the `plot --kind overlay`
+step with no QE installation or large data regeneration needed:
+
+```bash
+cd overlay && ./run_overlay.sh
+```
+
+Note the shipped `weights_n0_window.h5` is **band-windowed to ±2.5 eV**
+around the VBM (to keep the fixture small — see `tests/test_overlay_fixtures.py`),
+so the demo overlay renders bands only within that ±2.5 eV range, not the
+full `nbnd=2450`-band spectrum of a real production run.
+
+**Regenerating `connected.h5` from your own PC bands calculation:** run
+`pc-connect` (step 1 above) against your own `qe/pc_reference/`-style PC
+bands-calc `.save/` prefix, then re-run `plot --kind overlay` with `--input`
+pointing at your own (non-windowed) `unfold_weights_6x6.h5` from Pipeline
+step 2. `overlay/run_overlay.sh` has this as a commented line.
+
 ## Files
 
 ```
 examples/mos2_wse2_6x6/
 ├── README.md              this file
 ├── run_unfold.sh           driver: pw.x (optional) -> pzunfold unfold -> pzunfold plot
+├── overlay/
+│   ├── run_overlay.sh          driver: pzunfold plot --kind overlay (offline demo)
+│   ├── connected_n0.h5         shipped fixture: pc-connect output for the n=0 case
+│   └── weights_n0_window.h5    shipped fixture: matching unfolded SC weights, ±2.5 eV window
 └── qe/
     ├── scf_6x6.in          216-atom SC SCF deck (sanitized: <PSEUDO_DIR>, <OUTDIR>)
     └── pc_reference/

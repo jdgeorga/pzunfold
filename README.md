@@ -72,9 +72,24 @@ pzunfold unfold --prefix <QE_PREFIX> --M 6,6,1 --vbm-index <VBM_BAND_INDEX> \
 pzunfold plot --input out.h5 --kind {path,grid,spin,proj,overlay} [--emin E --emax E]
 ```
 
-`overlay` (PC-reference band overlay) is accepted by the CLI but is a
-deferred stub in v1 — it raises immediately with a pointer to
-`docs/roadmap.md`; see there for what it would take.
+`overlay` (PC-reference band overlay) draws an independently-computed
+primitive-cell (PC) reference band structure — untangled through band
+crossings by `pzunfold pc-connect` — as connected line curves, layer-colored
+by the SC-unfolded layer fraction borrowed from the nearest folding point and
+interpolated between borrow points, together with the unfolded SC states as
+horizontal layer-colored bars. It needs a **2-projector** unfolding output
+(e.g. `--layer` at `unfold` time) and a `pc-connect`-produced connected-bands
+file:
+
+```bash
+pzunfold pc-connect --pc-prefix <PC_PREFIX> -o connected.h5
+pzunfold plot --kind overlay --input weights.h5 --connected connected.h5
+```
+
+`pc-connect`'s Hungarian-assignment band tracking needs the optional
+`[connect]` extra (`scipy`) — `pip install "pzunfold[connect]"`; without it,
+`pc-connect` falls back to a greedy (still correct, just less globally
+optimal) assignment.
 
 `<QE_PREFIX>` is the path to a `<QE_PREFIX>.save/` directory (without
 `.save`) written by `pw.x`. Full CLI reference: `pzunfold unfold --help` /

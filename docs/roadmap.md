@@ -21,6 +21,21 @@ timeline.
   noncollinear/SOC full-sphere path and the scalar gamma-trick half-sphere
   path are correct and tested (`tests/test_halfsphere.py`,
   `tests/test_qe_gamma_only_integration.py`).
+- **`overlay` plot kind (PC-reference band overlay), single-case.**
+  `pzunfold plot --kind overlay` draws an independently-computed
+  primitive-cell (PC) reference band structure — untangled through band
+  crossings by `pzunfold pc-connect` (`pzunfold.pc_connect`, eigenvector-overlap
+  band tracking + a Hungarian/greedy adjacent-k assignment) into a
+  `pc_connected` HDF5 file (`docs/schema.md`) — as connected line curves,
+  colored by the SC-unfolded layer fraction borrowed from the nearest folding
+  k-point/band and interpolated between borrow points, overlaid with the
+  unfolded SC states themselves as horizontal layer-colored bars. This is the
+  single case the MoS₂/WSe₂ example's sub-meV correctness check needed
+  (`examples/mos2_wse2_6x6/README.md` "Overlay"); still future, not covered by
+  this implementation: finite-`k` PC references, non-diagonal-`M` PC
+  references, VASP PC references, and atom-group (rather than layer-only)
+  borrowed coloring — see items 1–4 below, which apply to `overlay` exactly as
+  they apply to the rest of `pzunfold`.
 
 ## 1. Finite-k unfolding (general SC `K`, not just Γ)
 
@@ -138,32 +153,31 @@ from.
   `pzunfold.writer.write_h5`) so the schema's invariant continues to hold
   for any future projector, not just the layer one.
 
-## 5. `overlay` plot kind (PC-reference band overlay)
+## 5. `overlay` plot kind: finite-`k`/non-diagonal-`M`/VASP/atom-group PC references
 
-**What's missing:** `pzunfold plot --kind overlay` is accepted by the CLI
-(`pzunfold.cli`'s `--kind` choices include `overlay`) but
-`pzunfold.plot.run_plot` immediately raises `SystemExit` for it — it is a
-documented stub, not implemented in v1. The intent (see
-`examples/mos2_wse2_6x6/README.md` "PC overlay" and `run_unfold.sh`) is a
-figure that overlays the unfolded EBS on an independently-computed
-primitive-cell reference band structure (e.g. QE `bands.x` gnuplot output,
-as committed for the MoS₂/WSe₂ example at
-`examples/mos2_wse2_6x6/qe/pc_reference/pc_bands.dat.gnu`), as a visual
-correctness check.
+**What's missing:** the `overlay` plot kind itself is implemented (see "Done"
+above) for the v1 single case — a Γ-only, diagonal-`M` SC unfolding overlaid
+with a PC reference computed along the same high-symmetry path, layer-colored.
+The four items below are exactly items 1–4 of this roadmap, applied to the PC
+reference side of `overlay` rather than the unfolded-SC side:
 
-**What it would take:**
-- A reference-bands file format is not part of the `pzunfold` output schema
-  (`docs/schema.md`) and deliberately so — it comes from a *different* DFT
-  calculation (the primitive cell run directly), not from `pzunfold unfold`.
-  This kind therefore needs a new CLI input (e.g. `--pc-bands <file>`) and a
-  small loader for whatever format that reference happens to be in (QE
-  `bands.x` gnuplot output first, since that's the one worked example that
-  exists today).
-- The overlay plot itself is otherwise straightforward given
-  `pzunfold.plot.build_hs_path`/`plot_path_ebs` as a starting point: the
-  primitive-cell reference bands are drawn as line curves on the same
-  Γ-M-K-Γ path/energy axes already used by the `path` kind, VBM-aligned the
-  same way.
-- Until this lands, the sub-meV agreement check described in
-  `examples/mos2_wse2_6x6/README.md` is done manually (load both files with
-  `pzunfold.writer.read_h5` + `numpy.loadtxt`, align on VBM yourself).
+- **Finite-`k` PC references** (item 1): `pzunfold.pc_connect.load_pc_bands_xml`
+  reads a Γ-M-K-Γ-style path unconditionally; a PC reference computed at a
+  finite SC `K_frac` offset would need the same `K_frac`-shifted k-point
+  geometry as item 1 above, threaded through `build_hs_path` for the overlay
+  x-axis to line up.
+- **Non-diagonal `M`** (item 2): the overlay's borrow step
+  (`pzunfold.plot.plot_overlay`, nearest-`kdist` lookup) doesn't care about
+  `M`'s structure directly, but the SC-side unfolded weights it borrows from
+  do — once item 2 lands, `overlay` needs no changes beyond accepting the
+  resulting `weight`/`weight_proj` shapes.
+- **VASP PC references** (item 3): `pzunfold.pc_connect.load_wfc`/
+  `load_pc_bands_xml` are QE-`data-file-schema.xml`/`wfc*.hdf5`-specific; a
+  VASP PC reference would need its own loader pair emitting the same
+  `(kdist, eig_eV, pc_vbm_eV, n_k, nbnd)` / `(evc, miller_dict, nbnd)` shapes
+  so `track_bands`/`write_connected_h5` need no changes.
+- **Atom-group borrowed coloring** (item 4): `plot_overlay`'s layer-fraction
+  coloring is hardwired to a 2-column `weight_proj`/`proj_labels` (the
+  `LayerZProjector` convention); an atom-group projector producing more than
+  two columns would need either a different overlay coloring scheme or a
+  reduction to 2 groups before borrowing.
