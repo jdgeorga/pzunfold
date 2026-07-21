@@ -63,7 +63,12 @@ class QEHDF5Reader:
             npol = int(f.attrs["npol"])
             igwx = int(f.attrs["igwx"])
             nbnd = int(f["evc"].shape[0])
-            xk = np.array(f.attrs.get("xk", [0.0, 0.0, 0.0]), dtype=float)
+            if "xk" not in f.attrs:
+                raise NonGammaError(
+                    "wfc HDF5 has no 'xk' attribute; cannot confirm this is a "
+                    "Gamma-point calculation"
+                )
+            xk = np.array(f.attrs["xk"], dtype=float)
             miller = f["MillerIndices"][()].astype(np.int64)
         if np.linalg.norm(xk) > k_tol:
             raise NonGammaError(
@@ -75,7 +80,7 @@ class QEHDF5Reader:
         self._reconstructed = False
         self._miller = miller
         self._igwx_raw = igwx
-        if gamma_only and allow_reconstruct:
+        if gamma_only and allow_reconstruct and npol == 1:
             from .halfsphere import needs_reconstruction
             if needs_reconstruction(miller):
                 self._reconstructed = True  # coeffs() mirrors on read (Task 6)

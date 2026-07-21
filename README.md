@@ -80,6 +80,25 @@ deferred stub in v1 — it raises immediately with a pointer to
 `.save`) written by `pw.x`. Full CLI reference: `pzunfold unfold --help` /
 `pzunfold plot --help`. On-disk output contract: `docs/schema.md`.
 
+## Python API
+
+The core (numpy + h5py only, no matplotlib/mpi4py at import time) is also
+usable directly as a library — the CLI is a thin wrapper around it:
+
+```python
+import numpy as np
+from pzunfold import QEHDF5Reader, Folding, unfold, write_h5
+
+reader = QEHDF5Reader("path/to/prefix")            # <prefix>.save/...
+folding = Folding(reader.meta.sc_cell, np.diag([6, 6, 1]))
+result = unfold(reader, folding, vbm_index=0)      # UnfoldResult
+write_h5(result, "out.h5")                          # docs/schema.md contract
+```
+
+See `docs/schema.md` for what `write_h5`/`read_h5` produce, and
+`pzunfold.projectors.LayerZProjector`/`SzProjector` for the optional
+`projectors=(...)` argument to `unfold(...)`.
+
 ## Relation to prior art
 
 **`pzunfold` claims no new unfolding theory.** The method is entirely due to

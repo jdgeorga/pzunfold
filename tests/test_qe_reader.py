@@ -38,3 +38,17 @@ def test_non_gamma_rejected(tmp_path):
     shutil.copy(FIX + ".save/data-file-schema.xml", save / "data-file-schema.xml")
     with pytest.raises(NonGammaError):
         QEHDF5Reader(str(save)[:-5])  # strip ".save"
+
+
+def test_missing_xk_rejected(tmp_path):
+    # A wfc HDF5 with no 'xk' attribute at all must not silently default to
+    # Gamma -- it should raise, not assume K=0.
+    import h5py, shutil
+    save = tmp_path / "noxk.save"
+    save.mkdir()
+    shutil.copy(FIX + ".save/wfc1.hdf5", save / "wfc1.hdf5")
+    with h5py.File(save / "wfc1.hdf5", "r+") as f:
+        del f.attrs["xk"]
+    shutil.copy(FIX + ".save/data-file-schema.xml", save / "data-file-schema.xml")
+    with pytest.raises(NonGammaError):
+        QEHDF5Reader(str(save)[:-5])  # strip ".save"

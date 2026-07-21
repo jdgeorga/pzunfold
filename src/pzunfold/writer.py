@@ -1,5 +1,6 @@
 """Versioned HDF5 writer/reader for unfolding results (docs/schema.md)."""
 import os
+import warnings
 
 import numpy as np
 import h5py
@@ -54,4 +55,10 @@ def read_h5(path):
     if "proj_labels" in out:
         out["proj_labels"] = [s.decode() if isinstance(s, bytes) else s
                               for s in out["proj_labels"]]
+    file_version = out["attrs"].get("schema_version")
+    if file_version != SCHEMA_VERSION:
+        warnings.warn(
+            f"schema_version {file_version} != reader's {SCHEMA_VERSION}; "
+            "fields may differ"
+        )
     return out

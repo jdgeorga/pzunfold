@@ -40,7 +40,13 @@ class LayerZProjector:
         self._labels = tuple(labels)
         self.nz = int(nz)
         b = [0.0] + sorted(float(x) for x in boundaries_frac) + [1.0]
-        assert len(b) == len(self._labels) + 1, "need len(labels)-1 interior boundaries"
+        if len(b) != len(self._labels) + 1:
+            raise ValueError(
+                "LayerZProjector: need len(labels)-1 interior boundaries in "
+                "(0,1); got {} boundaries for {} labels".format(
+                    len(b) - 2, len(self._labels)
+                )
+            )
         # z-mask per layer over the nz grid (fractional-z of grid point j is j/nz).
         zj = (np.arange(self.nz) + 0.5) / self.nz
         self._masks = np.stack(

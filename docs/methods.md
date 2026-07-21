@@ -82,6 +82,14 @@ The EBS spectral function is then a sum of delta functions at
 compatible PC k-point `k_j` — this is what the `pzunfold plot path` figure
 visualizes (as a broadened heatmap and a raw scatter).
 
+**Degeneracy caveat:** within a degenerate eigenspace (two or more SC bands
+at the same energy) the per-band unfolded weight `P_{K,m}(k_j)` is
+gauge-dependent — an arbitrary unitary rotation among the degenerate
+eigenvectors redistributes weight between them — so only the *sum* over the
+degenerate partners (equivalently, the energy×k spectral-function/intensity
+map) is physically meaningful; do not read significance into how weight
+splits between individual degenerate bands.
+
 In general, evaluating Eq. (15) requires knowing, for every SC plane wave
 `G`, which PC coset (`g`, `G_j`) it belongs to — a nontrivial reciprocal-space
 bookkeeping problem for general `K` and general `M`. **The Γ + diagonal-M
@@ -147,9 +155,14 @@ P^{Sz}_m(n1,n2,n3) = Σ_{G in bin} ( |C↑(G)|² − |C↓(G)|² )
 ```
 
 `Σ_j P^{Sz}_m(j) = ⟨S_z⟩` of band `m`, in units of ħ/2 up to the DFT code's
-spinor storage convention (see the caveat in `docs/schema.md`). This is
-stored in the `weight_sz` dataset, distinct from the generic projector axis
-`weight_proj` (see §5 below and `pzunfold.projectors`).
+spinor storage convention. **Sz sign caveat:** the sign of `weight_sz` (and
+thus `⟨Sz⟩`) depends on Quantum ESPRESSO's spinor-component storage
+convention (which stored component is spin-up along +z). Confirm the sign
+against a known spin–orbit splitting before asserting it in a publication;
+`pzunfold` does not independently verify the convention (see the `weight_sz`
+entry in `docs/schema.md` for the same caveat, stated against the on-disk
+dataset). This is stored in the `weight_sz` dataset, distinct from the
+generic projector axis `weight_proj` (see §5 below and `pzunfold.projectors`).
 
 ### Correctness requirement: the wavefunction must be on the full G-sphere
 

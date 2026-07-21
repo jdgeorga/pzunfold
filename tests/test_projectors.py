@@ -64,6 +64,13 @@ def test_sz_requires_npol2():
         p.compute(coeffs, bins, meta=type("M", (), {"npol": 1})(), pre=pre)
 
 
+def test_layer_boundaries_labels_mismatch_raises():
+    # 2 labels need exactly 1 interior boundary; giving 2 must raise a clear
+    # ValueError (not a bare `assert`, which `python -O` would strip).
+    with pytest.raises(ValueError):
+        LayerZProjector(boundaries_frac=[0.3, 0.6], labels=["A", "B"], nz=8)
+
+
 def test_layer_aliasing_guard():
     # l in {0, nz} for nz=4 collide onto the same (col, lz=0) cell for the
     # same in-plane (h,k)=(0,0) column.

@@ -1,4 +1,5 @@
 """Numpy-only Gamma-only unfolding loop (no MPI, no matplotlib)."""
+import warnings
 from dataclasses import dataclass
 from typing import Optional
 
@@ -63,7 +64,13 @@ def unfold(reader, folding, projectors=(), bands=None, batch_size=8, vbm_index=N
         raise ValueError(f"sum rule violated: rows in [{row_sums.min()}, {row_sums.max()}]")
 
     energy = reader.eigenvalues_eV[np.asarray(bands, dtype=int)]
-    vbm_index = 0 if vbm_index is None else vbm_index
+    if vbm_index is None:
+        warnings.warn(
+            "vbm_index not provided; defaulting to band 0 — "
+            "energy-relative-to-VBM plots will be referenced to the lowest band",
+            stacklevel=2,
+        )
+        vbm_index = 0
     return UnfoldResult(weight, weight_sz, weight_proj, proj_labels, energy,
                         folding, meta, vbm_index, reader.e_vbm_eV(vbm_index),
                         band_start, band_end)
