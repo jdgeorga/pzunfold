@@ -1,0 +1,31 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "pzunfold"
+version = "0.1.0"
+description = "Gamma-only supercell band unfolding (Popescu-Zunger) from Quantum ESPRESSO"
+readme = "README.md"
+requires-python = ">=3.9"
+license = { file = "LICENSE" }
+authors = [{ name = "Johnathan Georgaras", email = "jdgeorga@stanford.edu" }]
+keywords = ["dft", "band-unfolding", "effective-band-structure", "quantum-espresso", "popescu-zunger"]
+dependencies = ["numpy>=1.21", "h5py>=3.0"]
+
+[project.optional-dependencies]
+plot = ["matplotlib>=3.5"]
+mpi = ["mpi4py>=3.1"]
+dev = ["pytest>=7", "matplotlib>=3.5"]
+
+[project.scripts]
+pzunfold = "pzunfold.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/jdgeorga/pzunfold"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
