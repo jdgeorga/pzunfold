@@ -567,6 +567,8 @@ def plot_overlay(h5data, connected, path, e_vbm_eV, emin, emax,
     kd = np.asarray(connected["kdist"], dtype=float)
     Epc = np.asarray(connected["energy_eV"], dtype=float) - float(connected["attrs"]["pc_vbm_eV"])
     x_lo, x_hi = float(xk.min()), float(xk.max())
+    if kd.max() == kd.min():
+        raise SystemExit("plot_overlay: connected-bands kdist has zero range; cannot rescale onto the k-path")
     kd_scaled = x_lo + (kd - kd.min()) * (x_hi - x_lo) / (kd.max() - kd.min())
     nk, nb = Epc.shape
 

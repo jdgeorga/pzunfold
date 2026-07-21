@@ -39,4 +39,4 @@ venv/
 !tests/fixtures/
 !tests/fixtures/**
 !examples/**/*.dat.gnu
-!examples/**/*.h5
+!examples/mos2_wse2_6x6/overlay/*.h5

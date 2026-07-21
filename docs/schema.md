@@ -124,9 +124,9 @@ read by `pzunfold.pc_connect.read_connected_h5`.
 | `pc_vbm_eV` | float | The PC calculation's `highestOccupiedLevel` (from `data-file-schema.xml`), Hartree converted to eV. Used by `pzunfold plot --kind overlay` to VBM-align the PC reference curves the same way the SC side is VBM-aligned. |
 | `n_k` | int | Same as `energy_eV.shape[0]` / `kdist.shape[0]`. |
 | `n_bnd` | int | Same as `energy_eV.shape[1]`. |
-| `n_swaps_total` | int | Total number of band-index swaps `track_bands` applied across all adjacent-k pairings (a diagnostic for how tangled the raw ordering was; 0 would mean no crossings needed untangling). |
-| `max_jump_before_eV` | float | `max` over all bands and adjacent k-pairs of `|E[k+1] - E[k]|` in the **raw**, un-untangled index ordering — large values here indicate crossings that would tangle a naive index-connected plot. |
-| `max_jump_after_eV` | float | Same quantity after untangling (`orig_idx`-reordered `energy_eV`); should be small compared to `max_jump_before_eV` if the tracking worked. |
+| `n_swaps_total` | int | Count of per-adjacent-k-pair permutation entries that deviate from the identity, summed over all adjacent-k pairings (`track_bands`) — a "how tangled was the raw ordering" heuristic, not a canonical/minimal swap count. `0` means no reordering was applied by the assignment at any k-pair; a nonzero value is just a rough magnitude indicator of how much reordering occurred, not a quality score. |
+| `max_jump_before_eV` | float | `max` over all bands and adjacent k-pairs of `\|E[k+1] - E[k]\|` in the **raw**, index-sorted-per-k (not band-connected) ordering — a raw diagnostic of the naive index-order dispersion, not a pass/fail smoothness metric. |
+| `max_jump_after_eV` | float | Same quantity in the **smooth**, tracked (`orig_idx`-reordered) ordering — also a raw diagnostic, not a pass/fail smoothness metric. **This can legitimately be *larger* than `max_jump_before_eV`**, and often is right at a genuine band crossing: the raw index order is the lower/upper *envelope* of the crossing (kinked but continuous, so its adjacent |ΔE| stays small), whereas the physically correct smooth bands cross each other steeply (large adjacent |ΔE| right at the crossing). "After > before" is therefore normal and does not indicate the tracking failed. |
 | `pc_prefix` | str | The `--pc-prefix` value the connected file was built from (i.e. which PC bands-calc `.save/` directory produced it), recorded for provenance. |
 
 ### Minimal reader example

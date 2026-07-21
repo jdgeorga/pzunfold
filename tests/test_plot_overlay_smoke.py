@@ -1,4 +1,5 @@
 import os
+os.environ["MPLBACKEND"] = "Agg"
 import pytest
 pytest.importorskip("matplotlib")
 from pzunfold.plot import run_plot
@@ -14,7 +15,6 @@ class _Args:
 
 
 def test_overlay_smoke(tmp_path):
-    os.environ["MPLBACKEND"] = "Agg"
     a = _Args(os.path.join(BASE, "weights_n0_window.h5"),
               os.path.join(BASE, "connected_n0.h5"), str(tmp_path))
     rc = run_plot(a)

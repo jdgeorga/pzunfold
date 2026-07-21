@@ -218,6 +218,11 @@ def run_pc_connect(args):
     E_smooth = np.take_along_axis(eig_eV, orig_idx, axis=1)
     write_connected_h5(args.output, kdist, E_smooth, orig_idx, pc_vbm, stats, args.pc_prefix)
     print(f"pc-connect: n_k={n_k} nbnd={nbnd} swaps={stats['n_swaps_total']} "
-          f"adjacent|dE| max before={stats['max_jump_before_eV']*1e3:.1f} meV "
-          f"after={stats['max_jump_after_eV']*1e3:.1f} meV -> {args.output}")
+          f"raw diagnostics -- adjacent|dE| max: index-order (before)="
+          f"{stats['max_jump_before_eV']*1e3:.1f} meV, smooth-order (after)="
+          f"{stats['max_jump_after_eV']*1e3:.1f} meV "
+          f"(NOT a pass/fail check: at a genuine crossing the raw index order "
+          f"is a kinked-but-continuous envelope, while the tracked smooth bands "
+          f"cross steeply, so after can legitimately exceed before) "
+          f"-> {args.output}")
     return 0
