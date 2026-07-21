@@ -17,7 +17,8 @@ dependencies = ["numpy>=1.21", "h5py>=3.0"]
 [project.optional-dependencies]
 plot = ["matplotlib>=3.5"]
 mpi = ["mpi4py>=3.1"]
-dev = ["pytest>=7", "matplotlib>=3.5"]
+connect = ["scipy>=1.7"]
+dev = ["pytest>=7", "matplotlib>=3.5", "scipy>=1.7"]
 
 [project.scripts]
 pzunfold = "pzunfold.cli:main"
