@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<synthetic_qe_output>
+  <output>
+    <atomic_structure alat="6.1506580667">
+      <cell>
+        <a1>6.1506580667 0.0000000000 0.0000000000</a1>
+        <a2>-3.0722567767 5.3213048317 0.0000000000</a2>
+        <a3>0.0000000000 0.0000000000 56.6917837400</a3>
+      </cell>
+    </atomic_structure>
+    <band_structure>
+      <ks_energies>
+        <eigenvalues>-0.5000000000 -0.4000000000 -0.3000000000 -0.2000000000 -0.1000000000 -0.0000000000 0.1000000000 0.2000000000</eigenvalues>
+      </ks_energies>
+      <highestOccupiedLevel>-0.5000000000</highestOccupiedLevel>
+    </band_structure>
+  </output>
+</synthetic_qe_output>

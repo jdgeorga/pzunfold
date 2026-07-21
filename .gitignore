@@ -36,6 +36,6 @@ venv/
 .DS_Store
 
 # --- Explicit allowlist: small committed fixtures/gold files override the globs above ---
-!tests/fixtures/**/*.h5
-!tests/fixtures/**/*.hdf5
+!tests/fixtures/
+!tests/fixtures/**
 !examples/**/*.dat.gnu
