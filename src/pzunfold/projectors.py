@@ -14,8 +14,6 @@ from typing import Protocol, runtime_checkable
 
 import numpy as np
 
-from .folding import n_bins
-
 
 @runtime_checkable
 class Projector(Protocol):
@@ -57,21 +55,31 @@ class LayerZProjector:
         miller = np.asarray(miller)
         unique_hk, col_of_g = np.unique(miller[:, :2], axis=0, return_inverse=True)
         col_of_g = col_of_g.reshape(-1)
+        n_col = unique_hk.shape[0]
         lz = np.mod(miller[:, 2], self.nz)
-        return {"col_of_g": col_of_g, "lz": lz, "n_col": unique_hk.shape[0],
-                "unique_hk": unique_hk}
+        # Guard against z-aliasing: two plane waves colliding onto the same
+        # (column, lz) cell would silently clobber a coefficient in
+        # `phi[col_of_g, lz] = ...` below (e.g. if nz is smaller than the
+        # actual l-range of this wavefunction's FFT grid).
+        flat = col_of_g.astype(np.int64) * self.nz + lz.astype(np.int64)
+        if np.unique(flat).size != miller.shape[0]:
+            raise ValueError(
+                f"LayerZProjector: nz={self.nz} too small for the l-range — "
+                "(column, l mod nz) collisions detected; set nz to the FFT grid's z length."
+            )
+        # bin depends only on (h,k); derive per-column bin via the folding's own rule.
+        bins = folding.bins_of(miller)
+        bin_of_col = np.empty(n_col, dtype=int)
+        bin_of_col[col_of_g] = bins
+        return {"col_of_g": col_of_g, "lz": lz, "n_col": n_col,
+                "bin_of_col": bin_of_col, "nk": folding.nk}
 
     def compute(self, coeffs_band, bins, meta, pre):
         npol = coeffs_band.shape[0]
-        nk = int(bins.max()) + 1 if bins.size else n_bins(np.diag([1, 1, 1]))
-        nk = max(nk, 36)
-        col_of_g, lz, n_col = pre["col_of_g"], pre["lz"], pre["n_col"]
-        # bin of each unique column: take bins at first occurrence of each column.
-        bin_of_col = np.zeros(n_col, dtype=int)
-        seen = np.full(n_col, False)
-        for g, col in enumerate(col_of_g):
-            if not seen[col]:
-                bin_of_col[col] = bins[g]; seen[col] = True
+        nk = pre["nk"]
+        col_of_g, lz, n_col, bin_of_col = (
+            pre["col_of_g"], pre["lz"], pre["n_col"], pre["bin_of_col"]
+        )
         rho_bin = np.zeros((nk, self.nz))
         for s in range(npol):
             phi = np.zeros((n_col, self.nz), dtype=np.complex128)
@@ -91,10 +99,12 @@ class SzProjector:
     labels = ("Sz",)
 
     def precompute(self, miller, folding, meta):
-        return {}
+        return {"nk": folding.nk}
 
     def compute(self, coeffs_band, bins, meta, pre):
-        nk = max(int(bins.max()) + 1 if bins.size else 36, 36)
+        if coeffs_band.shape[0] != 2:
+            raise ValueError("SzProjector requires npol=2")
+        nk = pre["nk"]
         up = np.abs(coeffs_band[0]) ** 2
-        dn = np.abs(coeffs_band[1]) ** 2 if coeffs_band.shape[0] > 1 else 0.0
+        dn = np.abs(coeffs_band[1]) ** 2
         return np.bincount(bins, weights=up - dn, minlength=nk)[:, None]
