@@ -39,3 +39,4 @@ venv/
 !tests/fixtures/
 !tests/fixtures/**
 !examples/**/*.dat.gnu
+!examples/**/*.h5
