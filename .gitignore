@@ -1,0 +1,41 @@
+# Byte-compiled / caches
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+build/
+dist/
+
+# Large / regenerable scientific data — never commit (see docs, ship QE decks instead)
+*.h5
+*.hdf5
+*.cube
+*.pp
+*.wfc*
+*.save/
+tmp/
+tmp_*/
+
+# Figures / exploratory artifacts
+*.png
+*.pdf
+*.html
+
+# HPC / scheduler
+slurm-*.out
+*.err
+
+# Env
+.venv/
+venv/
+.local_pkgs*/
+
+# OS
+.DS_Store
+
+# --- Explicit allowlist: small committed fixtures/gold files override the globs above ---
+!tests/fixtures/**/*.h5
+!tests/fixtures/**/*.hdf5
+!examples/**/*.dat.gnu
