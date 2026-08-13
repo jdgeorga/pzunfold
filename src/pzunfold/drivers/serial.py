@@ -27,9 +27,14 @@ def _build_projectors(args):
 
 
 def run_unfold(args):
-    reader = QEHDF5Reader(args.prefix)
+    reader = QEHDF5Reader(args.prefix, ik=getattr(args, "ik", 1))
     M = _parse_M(args.M)
-    folding = Folding(reader.meta.sc_cell, M)
+    # K_frac comes from the SELECTED wavefunction (xk, MillerIndices and ik are
+    # one coupled record) and is passed straight through. For an exactly-Gamma
+    # file the reader hands back a LITERAL (+0.0, +0.0, +0.0) rather than the
+    # output of a matrix solve, which could carry signed zeros that write_h5
+    # would serialise into the K_frac attribute; see io/qe.py _kfrac_from_xk.
+    folding = Folding(reader.meta.sc_cell, M, K_frac=reader.meta.K_frac)
     bands = None
     if args.band_start is not None or args.band_end is not None:
         b0 = args.band_start if args.band_start is not None else 0

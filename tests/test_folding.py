@@ -9,7 +9,9 @@ six new tests from the Task 3 brief.
 import numpy as np
 import pytest
 
-from pzunfold.folding import bin_of_miller, diag_M, n_bins, Folding
+from pzunfold.folding import (
+    bin_of_miller, diag_M, n_bins, Folding, wrap_centered,
+)
 
 # --------------------------------------------------------------------------- #
 # Reference n=0 supercell geometry, from INTERFACE.md section 6.
@@ -206,9 +208,22 @@ def test_diag_M_rejects_off_diagonal():
         diag_M(np.array([[6, 1, 0], [0, 6, 0], [0, 0, 1]]))
 
 
-def test_folding_nonzero_K_rejected():
-    with pytest.raises(ValueError):
-        Folding(A_N0, M666, K_frac=(0.1, 0.0, 0.0))
+def test_folding_nonzero_K_accepted():
+    """Was `test_folding_nonzero_K_rejected`: the v1 Gamma-only guard is gone.
+
+    Finite K is now supported (docs/methods.md §7), so this asserts the OPPOSITE
+    of the original: construction succeeds, the bin structure is untouched, and
+    the grid is offset by K_frac/diag(M).
+    """
+    K = np.array([0.1, 0.0, 0.0])
+    f = Folding(A_N0, M666, K_frac=K)
+    assert f.nk == 36
+    # bins are K-independent
+    assert np.array_equal(f.bins_of(f.n_raw), np.arange(f.nk))
+    # every point is shifted by K/diag(M) relative to the K=0 grid
+    f0 = Folding(A_N0, M666)
+    offset = K / np.array([6.0, 6.0, 1.0])
+    assert np.allclose(f.kfrac_pc, wrap_centered(f0.kfrac_pc + offset), atol=1e-14)
 
 
 def test_folding_kpoints_36_and_HS_table():

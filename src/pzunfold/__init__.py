@@ -1,4 +1,4 @@
-"""pzunfold: Gamma-only supercell band unfolding (Popescu-Zunger)."""
+"""pzunfold: supercell band unfolding (Popescu-Zunger), diagonal M, any SC k-point."""
 
 __version__ = "0.1.0"
 

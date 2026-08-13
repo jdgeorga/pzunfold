@@ -28,8 +28,8 @@ there is no silent "write anyway" mode.
 | `weight_proj` | `(nbnd, nk, nproj)` | float64 | **only if at least one spatial `Projector` was passed to `unfold(...)`** (e.g. `--layer` on the CLI) | Generic projector-resolved weight; `weight_proj.sum(axis=2) == weight` per bin. Absent unless a `Projector` (e.g. `LayerZProjector`) was used — Sz is never stored here (see below). |
 | `proj_labels` | `(nproj,)` | variable-length UTF-8 string (`h5py.string_dtype()`) | **only alongside `weight_proj`** | Human-readable label per projector column, e.g. `("MoS2", "WSe2")` for a 2-interval `LayerZProjector`. |
 | `energy` | `(nbnd,)` | float64 | always | SC eigenvalues in eV, **raw / unshifted** (i.e. *not* relative to the VBM — subtract `e_vbm_eV` yourself, or let `pzunfold plot` do it). |
-| `kfrac_pc` | `(nk, 3)` | float64 | always | BZ-centered PC-fractional k-point coordinates (`docs/methods.md` §5). |
-| `kcart` | `(nk, 3)` | float64 | always | Cartesian reciprocal-space k-point coordinates, 1/Bohr, 2π convention. |
+| `kfrac_pc` | `(nk, 3)` | float64 | always | BZ-centered PC-fractional k-point coordinates (`docs/methods.md` §5), in the half-open window `(-0.5, +0.5]` (ties positive). For finite `K_frac` these are the **offset** representatives `(K_frac + n_c)/diag(M)`, wrapped into that same window (`docs/methods.md` §7) — i.e. the centering contract is unchanged, only the grid is shifted. |
+| `kcart` | `(nk, 3)` | float64 | always | Cartesian reciprocal-space k-point coordinates, **absolute 1/Bohr**, 2π convention. NOT in units of `2π/alat_bohr` (tpiba) — any statement to the contrary is wrong. Computed as `kfrac_pc @ b_pc` with `b_pc = 2π·inv(a_pc)ᵀ`; the QE wfc HDF5 `xk` attribute is in these same absolute 1/Bohr units, whereas the QE XML `<k_point>` is in tpiba. |
 | `bin_n1n2` | `(nk, 2)` | int32 | always | Raw (uncentered) `(n1, n2)` bin residues per folding k-point, in flat-bin order (`docs/methods.md` §4). Only the in-plane pair is stored (v1's worked examples all have `m3 = 1`; the third residue is not persisted). |
 
 `nbnd` = number of bands actually unfolded (`weight.shape[0]`; may be a
@@ -44,7 +44,7 @@ number of folding PC k-points (`Folding.nk`).
 | `source_code` | str, `"QE"` | Which DFT code produced the wavefunction (`pzunfold.io.qe.QEHDF5Reader` in v1; a future VASP reader would write `"VASP"`). |
 | `pzunfold_version` | str | `pzunfold.__version__` at write time. |
 | `M` | int, `(3, 3)` | The full SC→PC transform matrix (diagonal in v1; stored as a full 3×3 so a future non-diagonal-M writer needs no schema change). |
-| `K_frac` | float, `(3,)` | The SC k-point this unfolding was performed at, in fractional coordinates. Always `(0, 0, 0)` in v1 (`Folding` raises `ValueError` for any nonzero `K_frac` — see `docs/roadmap.md`). Stored (not just asserted) so downstream tools and future finite-`K` outputs share one attribute name. |
+| `K_frac` | float, `(3,)` | The SC k-point this unfolding was performed at, in **SC-fractional** coordinates (coefficients in the SC reciprocal basis), **not reduced mod 1** and not in tpiba units. `(0, 0, 0)` for a Γ unfolding, where it is written as a literal `+0.0` triple (never a signed zero from a matrix solve). For finite `K` it is derived from the selected wavefunction's `xk` as `solve(B.T, xk)`; the PC-fractional offset actually applied to the folding grid is `K_frac/diag(M)` (`docs/methods.md` §7). |
 | `npol` | int | 1 (scalar/collinear) or 2 (noncollinear/SOC) — determines whether `weight_sz` exists. |
 | `igwx` | int | Number of plane waves per band in the wavefunction *as read* (post half-sphere reconstruction if that applied — see `docs/methods.md` §3). |
 | `nbnd` | int | Same as `weight.shape[0]` (duplicated as an attribute for convenience when only reading `f.attrs`, without opening the datasets). |

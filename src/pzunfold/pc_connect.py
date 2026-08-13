@@ -51,7 +51,11 @@ def load_pc_bands_xml(xml_path):
     for node in ks_nodes:
         kpts.append(np.fromstring(node.find("k_point").text, sep=" "))
         eigs.append(np.fromstring(node.find("eigenvalues").text, sep=" "))
-    kpts = np.array(kpts, dtype=float)          # (n_k, 3) Cartesian, tpiba-like units
+    # (n_k, 3) Cartesian in tpiba (2*pi/alat) units -- that is what the XML
+    # <k_point> carries, UNLIKE the wfc HDF5 'xk' attribute, which is absolute
+    # 1/Bohr (see pzunfold.io.qe). Only used below for path arc-length, which is
+    # scale-invariant, so the tpiba scale never leaves this function.
+    kpts = np.array(kpts, dtype=float)
     eig_eV = np.array(eigs, dtype=float) * HARTREE_EV   # (n_k, nbnd)
 
     d = np.zeros(len(kpts))

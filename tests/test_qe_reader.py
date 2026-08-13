@@ -26,18 +26,24 @@ def test_eigenvalues_in_eV():
     assert ev.shape == (8,) and ev[0] < ev[-1]
 
 
-def test_non_gamma_rejected(tmp_path):
-    # Build a minimal reader input with xk != 0 -> NonGammaError.
-    # (Reuse the fixture wfc but a patched XML with nonzero k.)
+def test_non_gamma_accepted(tmp_path):
+    # Was `test_non_gamma_rejected`. Finite-k unfolding is now supported, so a
+    # nonzero xk is READ (and converted to SC-fractional K_frac) instead of
+    # raising NonGammaError. See docs/methods.md section 7.
     import h5py, shutil
+    from pzunfold.geometry import reciprocal_lattice
     save = tmp_path / "k.save"
     save.mkdir()
     shutil.copy(FIX + ".save/wfc1.hdf5", save / "wfc1.hdf5")
+    xk = np.array([0.1, 0.0, 0.0])           # absolute 1/Bohr, NOT tpiba
     with h5py.File(save / "wfc1.hdf5", "r+") as f:
-        f.attrs["xk"] = np.array([0.1, 0.0, 0.0])
+        f.attrs["xk"] = xk
     shutil.copy(FIX + ".save/data-file-schema.xml", save / "data-file-schema.xml")
-    with pytest.raises(NonGammaError):
-        QEHDF5Reader(str(save)[:-5])  # strip ".save"
+    r = QEHDF5Reader(str(save)[:-5])         # strip ".save"
+    assert np.allclose(r.meta.xk, xk, atol=0)
+    want = np.linalg.solve(reciprocal_lattice(r.meta.sc_cell).T, xk)
+    assert np.allclose(r.meta.K_frac, want, atol=1e-14)
+    assert np.linalg.norm(r.meta.K_frac) > 0
 
 
 def test_missing_xk_rejected(tmp_path):

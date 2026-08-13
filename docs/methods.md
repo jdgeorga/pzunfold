@@ -1,4 +1,4 @@
-# Methods: Γ-only supercell unfolding (Popescu–Zunger)
+# Methods: diagonal-M supercell unfolding (Popescu–Zunger)
 
 This document derives the rule `pzunfold` actually implements: how the general
 Popescu–Zunger (PZ) effective-band-structure (EBS) construction specializes,
@@ -96,16 +96,20 @@ bookkeeping problem for general `K` and general `M`. **The Γ + diagonal-M
 special case collapses this bookkeeping to integer arithmetic on Miller
 indices.**
 
-## 3. The Γ / diagonal-M collapse: binning by Miller index mod M
+## 3. The diagonal-M collapse: binning by Miller index mod M
 
-Fix `K = 0` (Γ) and `M = diag(m1, m2, m3)`.
+Fix `M = diag(m1, m2, m3)`. §3–§6 also fix `K = 0` (Γ) for concreteness; §7
+lifts that and shows the binning rule is `K`-independent, so only the reported
+k-point *coordinates* change for finite `K`.
 
 Every SC reciprocal lattice vector `G` has integer coordinates (Miller
 indices) `(h, k, l)` in the SC reciprocal basis `B_1, B_2, B_3`:
 `G = h B_1 + k B_2 + l B_3`. Because `M` is diagonal, the SC and PC
-reciprocal lattices are related simply: `B_i = m_i b_i` (the SC reciprocal
-lattice is `m_i`-times finer along direction `i` than the PC reciprocal
-lattice). Consequently, every SC `G` decomposes **uniquely** as
+reciprocal lattices are related simply: `B_i = b_i / m_i`, equivalently
+`b_i = m_i B_i` (the SC reciprocal lattice is `m_i`-times finer along
+direction `i` than the PC reciprocal lattice — a real-space cell `m_i` times
+*larger* gives a reciprocal cell `m_i` times *smaller*). Consequently, every
+SC `G` decomposes **uniquely** as
 
 ```
 G = g + G_j,     g = n_i b_i  (a PC reciprocal lattice vector, n_i integer)
@@ -212,7 +216,9 @@ e.g. for `m = 6`: `{0,1,2,3,4,5} → {0,1,2,3,-2,-1}`.
   `(n1c/m1, n2c/m2, n3c/m3)`.
 - Cartesian reciprocal-space coordinates (2π convention):
   `k = (n1c/m1) b_1 + (n2c/m2) b_2 + (n3c/m3) b_3`, equivalently
-  `n1c B_1 / m1² + ...` in the SC reciprocal basis. `pzunfold.geometry` and
+  `n1c B_1 + n2c B_2 + n3c B_3` in the SC reciprocal basis — because
+  `b_i = m_i B_i`, the factors of `m_i` cancel exactly:
+  `(n_ic/m_i) b_i = (n_ic/m_i)(m_i B_i) = n_ic B_i`. `pzunfold.geometry` and
   `pzunfold.folding.Folding` compute this directly from the PC reciprocal
   lattice (`pzunfold.geometry.reciprocal_lattice(primitive_cell(sc_cell, M))`)
   — no separate primitive-cell DFT run is needed to get the PC lattice
@@ -243,12 +249,87 @@ and `pzunfold.folding.Folding.high_symmetry_path` both look these up directly
 from the stored/derived `kfrac_pc`, and simply omit an annotation point that
 does not land on the grid for the given `M`, rather than approximating it.
 
-## 7. What this method does *not* do (see `docs/roadmap.md`)
+## 7. Finite supercell `K` (the general single-`K` case)
+
+§3–§6 fixed `K = 0`. Nothing in the *binning* rule actually required that.
+
+For diagonal `M` a plane wave of the SC calculation at SC k-point `K` with
+Miller index `n = (h, k, l)` sits at PC-fractional momentum
+
+```
+κ_i = (K_i + n_i) / m_i
+```
+
+where `K_i` are the **SC-fractional** coordinates of `K` (its coefficients in
+the SC reciprocal basis `B_1, B_2, B_3`). Two plane waves `n`, `n'` therefore
+share a PC k-point iff `(K_i + n_i) − (K_i + n'_i) = n_i − n'_i` is a multiple
+of `m_i`, i.e. iff
+
+```
+n_i ≡ n'_i   (mod m_i)          ← K_i CANCELS
+```
+
+**The mod-`M` binning rule is K-independent.** `bin_of_miller`, `n_bins`,
+`Folding.bins_of` and the whole weight loop in `pzunfold/unfolder.py` are
+unchanged and unchanged*able* by `K`. What moves is only the *coset
+representative* — the PC k-point coordinate reported for each bin:
+
+```
+K = 0 :   κ = n_c / diag(M)                 (§5)
+K ≠ 0 :   κ = (K_frac + n_c) / diag(M)      wrapped into (−0.5, +0.5]
+```
+
+so the folding point set is the same `N = det(M)` bins on a grid **offset** by
+`K_frac/diag(M)`. Note the units carefully: the offset added to the §5
+representative is `K_frac/diag(M)` (i.e. `K_i/m_i`), **not** `K_frac` — writing
+the shift as `K_frac + n_c/diag(M)` is only correct if `K_frac` has already
+been converted to PC-fractional units.
+
+**Wrapping convention.** `pzunfold.folding.wrap_centered` canonicalises the
+completed quotient into the half-open window `(−0.5, +0.5]`, ties going
+*positive*, so `−0.5`, `+0.5`, `+1.5` and `−1.5` all map to `+0.5`. This agrees
+with `centered_index` (§5), whose `n <= m // 2` test sends `m = 6, n = 3` to
+`+3`. It is implemented as `frac − ceil(frac − 0.5)`, deliberately *not* as
+`frac − round(frac)`: numpy's `round` is ties-to-even, which sends `0.5 → +0.5`
+but `1.5 → −0.5`, so the boundary representative would alternate with the
+integer part.
+
+**`K_frac` is not reduced mod 1**, and `centered_index` is not modified. With
+`K_i = q + f` (integer `q`) and `n_i = m_i p + r`, `κ_i = p + (q + r + f)/m_i`:
+dropping `q` without cyclically shifting `r → (r + q) mod m_i` would relabel
+every bin by `q` grid steps. The stored `K_frac` attribute is the unreduced
+SC-fractional value, and `xk`, `MillerIndices` and `ik` are treated as one
+coupled record read from a single wavefunction.
+
+**Units of the k-point as stored by QE.** The wfc HDF5 `xk` attribute is
+absolute Cartesian reciprocal space in **1/Bohr** with the 2π convention — it is
+*not* in tpiba units and must not be multiplied by `2π/alat`. The XML
+`<k_point>` *is* in tpiba, and `xk = xml_k_point × 2π/alat`. Hence
+
+```
+K_frac = solve(B.T, xk)      equivalently   (A_sc @ xk) / (2π)
+```
+
+`pzunfold.io.qe` reads its reciprocal basis `B` from the `bg1/bg2/bg3`
+attributes of the same `MillerIndices` dataset the Miller indices come from, so
+`K_frac` and the indices provably share one basis, and cross-checks it against
+`2π·inv(A_xml)ᵀ` with `allclose` (they are the same basis via different code
+paths and are not bit-identical).
+
+**Γ stays bit-for-bit.** `K_frac == 0` (exact `==`, never `allclose`) selects a
+frozen branch that runs the original `n_c/diag(M)` expression with no added
+`+0.0` and no re-wrap, because `n_c/m` and `wrap_centered((0 + n_c)/m)` are
+value-identical but *not* bitwise identical for many `(m, n)` — including
+`m = 5, n = 4`, which is production BP.
+
+## 8. What this method does *not* do (see `docs/roadmap.md`)
 
 - It does not recompute the primitive cell. The PC "reference" band structure
   in `examples/mos2_wse2_6x6/` is an independent, optional sanity check
   (§ "trivial-case" test), not a required input to unfolding.
-- It does not (in v1) handle non-diagonal `M`, non-Γ supercell `K`, or
-  non-QE wavefunction storage. These are structurally reserved seams in the
-  code (`Folding(..., K_frac=...)`, the `WavefunctionReader` protocol) but
-  are not implemented; see `docs/roadmap.md`.
+- It does not handle non-diagonal `M` or non-QE wavefunction storage. These are
+  structurally reserved seams in the code (the `WavefunctionReader` protocol)
+  but are not implemented; see `docs/roadmap.md`.
+- It unfolds **one** supercell `K` per output file (`--ik` selects which). A
+  genuine SC k-mesh is the union of one such offset grid per `K`; combining them
+  is not implemented.

@@ -1,8 +1,9 @@
 # pzunfold
 
 `pzunfold` recovers a **primitive-cell effective band structure (EBS)** from
-a **Γ-only supercell** density-functional-theory (DFT) calculation, using
-the Popescu–Zunger method, **without recomputing the primitive cell**.
+a **supercell** density-functional-theory (DFT) calculation at a single
+supercell k-point (typically Γ), using the Popescu–Zunger method, **without
+recomputing the primitive cell**.
 
 Concretely: you ran a large supercell calculation (a moiré superlattice, an
 alloy supercell, a heterostructure repeat cell — anything that is an integer
@@ -18,10 +19,12 @@ full derivation.
 
 - **Method:** V. Popescu and A. Zunger, Phys. Rev. B **85**, 085201 (2012).
   `pzunfold` claims **no new theory** — see "Relation to prior art" below.
-- **v1 scope:** Quantum ESPRESSO wavefunctions, Γ-only supercell (`K = 0`),
-  diagonal integer `M = diag(m1, m2, m3)`, scalar/collinear and
-  noncollinear/SOC. Finite-`k`, non-diagonal `M`, and other DFT codes are on
-  the roadmap (`docs/roadmap.md`) but not implemented.
+- **Scope:** Quantum ESPRESSO wavefunctions, diagonal integer
+  `M = diag(m1, m2, m3)`, scalar/collinear and noncollinear/SOC, at **any single
+  supercell k-point** — Γ (`K = 0`) or finite `K` (`--ik` selects which k-point
+  of the run; `docs/methods.md` §7). Combining several supercell `K`-points into
+  one EBS, non-diagonal `M`, and other DFT codes are on the roadmap
+  (`docs/roadmap.md`) but not implemented.
 - **Runs on a laptop.** The core unfolding loop (`pzunfold.unfolder`) is
   numpy-only; MPI is an optional extra needed only to speed up reading a
   very large wavefunction file, never for the algorithm itself
@@ -125,18 +128,19 @@ arbitrary k and general (non-diagonal) `M`, most notably
 **[KPROJ](https://arxiv.org/abs/2410.10910)** does layer-projected
 moiré/heterostructure unfolding specifically. `pzunfold`'s reason to exist
 alongside them is narrower and more specific: it targets exactly the
-**Γ-only, diagonal-`M`** case — the common situation for a large,
-Γ-point-sampled supercell (moiré superlattice, alloy supercell, aligned
+**diagonal-`M`, single-supercell-k-point** case — the common situation for a
+large, Γ-point-sampled supercell (moiré superlattice, alloy supercell, aligned
 heterobilayer) — where the general Popescu–Zunger overlap-sum construction
 collapses to **integer binning of plane-wave Miller indices**
 (`docs/methods.md`). That collapse means `pzunfold` needs **no primitive-cell
 DFT recompute, no wavefunction overlap integrals, and no dependency beyond
 numpy+h5py for the core algorithm** — it runs on a laptop in seconds on a
 small system, and reads only the one supercell wavefunction file you already
-have. If you need finite-k supercell sampling, non-diagonal `M`, or a
-DFT code other than Quantum ESPRESSO today, reach for BandUP/banduppy or
-easyunfold instead; `pzunfold`'s roadmap (`docs/roadmap.md`) tracks whether/how
-those cases get added here without breaking the lightweight Γ-only path.
+have. If you need a full supercell k-mesh combined into one EBS, non-diagonal
+`M`, or a DFT code other than Quantum ESPRESSO today, reach for BandUP/banduppy
+or easyunfold instead; `pzunfold`'s roadmap (`docs/roadmap.md`) tracks
+whether/how those cases get added here without breaking the lightweight
+single-k path.
 
 ## Worked example: MoS₂/WSe₂ aligned 6×6 heterobilayer
 

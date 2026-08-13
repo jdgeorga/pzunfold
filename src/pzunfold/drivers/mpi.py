@@ -52,9 +52,11 @@ def run_unfold_mpi(args):
     comm = MPI.COMM_WORLD
     rank, size = comm.Get_rank(), comm.Get_size()
 
-    reader = QEHDF5Reader(args.prefix)
+    reader = QEHDF5Reader(args.prefix, ik=getattr(args, "ik", 1))
     M = _parse_M(args.M)
-    folding = Folding(reader.meta.sc_cell, M)
+    # Same contract as the serial driver: K_frac is taken from the selected
+    # wavefunction, and is a literal (+0.0, +0.0, +0.0) for Gamma files.
+    folding = Folding(reader.meta.sc_cell, M, K_frac=reader.meta.K_frac)
     nbnd = reader.meta.nbnd
     b0 = args.band_start or 0
     b1 = args.band_end if args.band_end is not None else nbnd

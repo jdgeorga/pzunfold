@@ -37,39 +37,64 @@ timeline.
   borrowed coloring — see items 1–4 below, which apply to `overlay` exactly as
   they apply to the rest of `pzunfold`.
 
-## 1. Finite-k unfolding (general SC `K`, not just Γ)
+## 1. Finite-k unfolding (general SC `K`, not just Γ) — **IMPLEMENTED**
 
-**What's missing:** `pzunfold.folding.Folding.__init__` currently raises
-`ValueError` for any `K_frac` not `≈ (0,0,0)`
-(`if not np.allclose(self.K_frac, 0.0, ...): raise ValueError(...)`), and
-`pzunfold.io.qe.QEHDF5Reader` raises `NonGammaError` if the wavefunction's
-`xk` is not `≈ 0`. Both are v1 correctness guards, not architectural limits:
-`K_frac` is already a first-class parameter threaded through `Folding` and
-stored in the output schema (`K_frac` root attribute, currently always
-`(0,0,0)` — see `docs/schema.md`).
+Single-`K` finite-k unfolding is now implemented; `docs/methods.md` §7 is the
+normative description and the notes below record what changed and why.
 
-**What it would take:**
-- Relax the two assertions above to accept `K_frac != 0`, once the binning
-  rule below is implemented (relaxing them first would silently produce
-  wrong output).
-- Generalize `pzunfold.folding.bin_of_miller`: for `K != 0`, a plane wave's
-  PC-k-point assignment is `K_frac + (mod-M residue)/M`, i.e. the folding
-  point set becomes an **offset** grid — the same `N = det(M)` bins, but each
-  bin's PC-fractional coordinate is now `K_frac`-shifted rather than
-  centered at a multiple of `1/M`. This does not change the *binning rule*
-  itself (still Miller-index-mod-`M`, since that part only depended on `M`
-  being diagonal and the periodicity of the lattice, not on `K`); it only
-  changes the **k-point geometry** (`Folding.kfrac_pc`/`kcart`) associated
-  with each bin. `pzunfold.geometry.centered_index` and the high-symmetry-path
-  lookup (`Folding.high_symmetry_path`, `pzunfold.plot.build_hs_path`) need a
-  `K_frac` offset added to their fractional-coordinate arithmetic.
-- Multiple SC `K`-points (a genuine supercell k-mesh, not just Γ) would then
-  each produce their own `N`-point offset grid; the union of grids across all
-  SC `K`-points, deduplicated, gives the effective full PC EBS. This is a
-  natural, purely additive generalization once single-finite-`K` works.
-- Add a synthetic finite-`K` fixture (mirroring
-  `tests/make_synthetic_wfc.py`'s known-ground-truth pattern) and a test
-  asserting the same sum rule holds with the offset geometry.
+**What used to be missing:** `pzunfold.folding.Folding.__init__` raised
+`ValueError` for any `K_frac` not `≈ (0,0,0)`, and
+`pzunfold.io.qe.QEHDF5Reader` raised `NonGammaError` if the wavefunction's
+`xk` was not `≈ 0`. Both were v1 correctness guards, not architectural limits:
+`K_frac` was already a first-class parameter threaded through `Folding` and
+stored in the output schema (`K_frac` root attribute — see `docs/schema.md`).
+
+**What it took:**
+- Both guards dropped. `QEHDF5Reader` now derives `K_frac` from the selected
+  wavefunction and still refuses to *guess*: a missing `xk` attribute remains a
+  `NonGammaError`, because an unknowable k-point must not default to Γ.
+- **Units.** The wfc HDF5 `xk` attribute is already absolute Cartesian
+  reciprocal space in 1/Bohr (2π convention); it is *not* in tpiba, and must
+  *not* be multiplied by `2π/alat`. The conversion is
+  `K_frac = solve(B.T, xk)`, equivalently `(A_sc @ xk)/(2π)`. See
+  `pzunfold.io.qe`'s module docstring for the measurements.
+- **No change to the binning rule.** For `K != 0` a plane wave's PC-fractional
+  momentum is `κ_i = (K_i + n_i)/m_i`, so two plane waves share a PC k-point
+  iff `n_i ≡ n'_i (mod m_i)` — `K_i` cancels. `bin_of_miller`, `n_bins`,
+  `bins_of` and all of `unfolder.py` are therefore K-independent and were left
+  numerically untouched. Only the coset **representative** moves, from `n_c/M`
+  to `(K + n_c)/M`, in `Folding._build`.
+- **The offset, in explicit units.** The offset added to the existing
+  PC-fractional representative `n_c/M` is `K_frac/diag(M)`, i.e. `K_i/m_i` —
+  *not* `K_frac` itself. Writing the shift as "`K_frac + (mod-M residue)/M`" is
+  only correct if `K_frac` has already been converted to PC-fractional units;
+  `K_frac` as read from the wavefunction is **SC**-fractional, and the
+  SC-fractional offset is `K_frac/diag(M)`. Equivalently, and as implemented:
+  `κ = (K_frac + n_c)/diag(M)`.
+- **`centered_index` was deliberately NOT touched.** Its `int -> int` contract
+  is exhaustively pinned by tests, and `frac - round(frac)` is value-identical
+  but not bitwise identical to it in 141 of 528 cases for `m <= 32` (including
+  `m = 5, n = 4`, i.e. production BP with `M = diag(5,1,1)`). The `K` offset is
+  applied in `Folding._build` instead, and `K_frac == 0` takes a separate,
+  bit-for-bit frozen branch so every recorded Γ output still reproduces exactly.
+- **Wrapping convention**, `pzunfold.folding.wrap_centered`: the completed
+  quotient is canonicalised into the half-open window `(-0.5, +0.5]` with ties
+  going positive, matching `centered_index`. `frac - np.round(frac)` is *not*
+  used: numpy's round is ties-to-even, so it is not a consistent
+  canonicalisation at half-integers.
+
+**Still future:**
+- Multiple SC `K`-points (a genuine supercell k-mesh) each produce their own
+  `N`-point offset grid; the union of grids across all SC `K`-points,
+  deduplicated, gives the effective full PC EBS. Purely additive from here —
+  `--ik` already selects one k-point of a multi-k run.
+- `Folding.high_symmetry_path` / `pzunfold.plot.build_hs_path` still select
+  path points by proximity in Cartesian reciprocal space. That remains correct
+  for an offset grid (it works from `kcart`, which carries the offset), but a
+  finite-`K` grid generally has no point exactly *on* a high-symmetry point, so
+  the returned subset can be empty or sparse.
+- A synthetic finite-`K` fixture (mirroring `tests/make_synthetic_wfc.py`'s
+  known-ground-truth pattern) with a full end-to-end sum-rule assertion.
 
 ## 2. Non-diagonal `M`
 

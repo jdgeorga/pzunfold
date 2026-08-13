@@ -3,9 +3,14 @@ import argparse
 
 
 def _add_unfold(sub):
-    p = sub.add_parser("unfold", help="unfold a Gamma-only supercell wavefunction")
+    p = sub.add_parser("unfold", help="unfold a supercell wavefunction at one k-point")
     p.add_argument("--prefix", required=True, help="QE save prefix WITHOUT .save")
     p.add_argument("--M", default="6,6,1", help="diagonal SC->PC transform, e.g. 6,6,1")
+    p.add_argument("--ik", type=int, default=1,
+                   help="1-BASED QE k-point index (the N in wfc<N>.hdf5, and the "
+                        "file's own 'ik' attribute); selects the wavefunction, "
+                        "the XML eigenvalue row and the VBM energy together. "
+                        "Default 1 = the first k-point (Gamma for a Gamma-only run)")
     p.add_argument("-o", "--output", required=True, help="output HDF5 path")
     p.add_argument("--vbm-index", type=int, default=None, dest="vbm_index")
     p.add_argument("--band-start", type=int, default=None, dest="band_start")

@@ -1,5 +1,11 @@
-"""Plotting for the Gamma-only supercell band-unfolding effective band
-structure (EBS), Popescu-Zunger method (PRB 85, 085201 (2012)).
+"""Plotting for the supercell band-unfolding effective band structure (EBS),
+Popescu-Zunger method (PRB 85, 085201 (2012)).
+
+Works from the stored kfrac_pc/kcart geometry, so it is agnostic to the SC
+k-point. Note that for finite K the folding grid is offset (docs/methods.md
+section 7) and generally has no point sitting exactly ON a high-symmetry point,
+so the high-symmetry-path selection below can legitimately come back sparse or
+empty for such a file.
 
 Consolidated port of the former unfolding_gamma/scripts/plot_ebs.py, made
 self-contained on pzunfold's own HDF5 schema (docs/schema.md): the

@@ -1,4 +1,11 @@
-"""Numpy-only Gamma-only unfolding loop (no MPI, no matplotlib)."""
+"""Numpy-only unfolding loop (no MPI, no matplotlib).
+
+K-INDEPENDENT BY CONSTRUCTION: the bin assignment is Miller-index-mod-M, which
+does not depend on the SC k-point (the K_i terms cancel in the mod-m_i
+comparison -- see pzunfold.folding's module docstring). Nothing in this loop
+needs to know K; the SC k-point only moves the coset REPRESENTATIVE that
+`Folding` reports as kfrac_pc/kcart.
+"""
 import warnings
 from dataclasses import dataclass
 from typing import Optional
