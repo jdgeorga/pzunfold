@@ -26,6 +26,7 @@ across very different ``alat``. :meth:`_kfrac_from_xk` therefore converts with
 and :meth:`__init__` asserts the tpiba<->1/Bohr relation above as a live
 cross-check on every read.
 """
+import operator
 import xml.etree.ElementTree as ET
 
 import numpy as np
@@ -132,6 +133,19 @@ class QEHDF5Reader:
     and :meth:`e_vbm_eV` -- because threading it through only some of them
     yields wrong energies with a PASSING sum rule.
 
+    ``ik`` is validated with :func:`operator.index`, not ``int()`` -- see the
+    ``__init__`` comment for why truncation, string parsing and ``bool`` are all
+    silently wrong rather than merely sloppy.
+
+    Refusals, all of which would otherwise produce a PASSING sum rule (see
+    ``docs/methods.md`` §7 "What the reader refuses"):
+
+    * a PARTIAL ``bg1``/``bg2``/``bg3`` set -- all three or none;
+    * no ``bg`` attributes at all when ``xk`` is not exactly zero (the XML-cell
+      fallback is legacy compatibility for exactly-Gamma files only);
+    * ``gamma_only`` half-sphere storage when ``xk`` is not exactly zero, since
+      ``C(-G) = C(G)*`` holds only for the real wavefunction at Gamma.
+
     ``k_tol`` is retained for API compatibility but **no longer gates anything**:
     it existed only for the v1 "is this really Gamma?" assertion, which finite-k
     support removed. The consistency cross-checks performed here (bg vs the XML
@@ -140,7 +154,22 @@ class QEHDF5Reader:
     """
 
     def __init__(self, prefix, *, ik=1, allow_reconstruct=True, k_tol=1e-6):
-        ik = int(ik)
+        # operator.index(), NOT int(): `int()` truncates (ik=1.9 -> 1), accepts
+        # numeric strings ("2" -> 2) and accepts bools (True -> 1). Each of
+        # those silently selects a DIFFERENT k-point than the caller asked for,
+        # and every downstream check would still pass because the filename, the
+        # HDF5 attribute and the XML row would all be consistent with the wrong
+        # index. `operator.index` accepts only genuine integers.
+        if isinstance(ik, (bool, np.bool_)):
+            raise TypeError(f"ik must be an integer, not a bool; got ik={ik!r}")
+        try:
+            ik = operator.index(ik)
+        except TypeError:
+            raise TypeError(
+                f"ik must be an integer (1-based QE convention); got "
+                f"{type(ik).__name__} {ik!r}. Values are not truncated, parsed "
+                "or rounded for you."
+            ) from None
         if ik < 1:
             raise ValueError(f"ik is 1-based (QE convention); got ik={ik}")
         self.prefix = prefix
@@ -169,9 +198,22 @@ class QEHDF5Reader:
             # indices, so K_frac and the Miller indices provably come from one
             # file and one basis. QE writes bg1/bg2/bg3 here in absolute 1/Bohr
             # (2*pi convention), matching xk.
-            if all(f"bg{i}" in mi.attrs for i in (1, 2, 3)):
+            # ALL THREE or NONE -- a partial set is corruption, not a legacy
+            # file, and quietly falling back to the XML cell for it would
+            # destroy the very property this read exists to establish.
+            present = [f"bg{i}" in mi.attrs for i in (1, 2, 3)]
+            if all(present):
                 bg = np.array([np.asarray(mi.attrs[f"bg{i}"], dtype=float)
                                for i in (1, 2, 3)])
+            elif any(present):
+                missing = [f"bg{i}" for i, p in zip((1, 2, 3), present) if not p]
+                raise ValueError(
+                    f"{self._wfc} MillerIndices carries a PARTIAL reciprocal "
+                    f"basis (missing {', '.join(missing)}). bg1/bg2/bg3 must be "
+                    "all present or all absent; a partial set means the file is "
+                    "corrupt or was written by an unknown code path, and must "
+                    "not be silently replaced by the XML cell."
+                )
             else:
                 bg = None
 
@@ -195,7 +237,28 @@ class QEHDF5Reader:
         A, alat = load_sc_cell_from_xml(self._xml)
         B_xml = reciprocal_lattice(A)
         if bg is None:
-            # Older/synthetic files without bg attrs: fall back to the XML cell.
+            # LEGACY COMPATIBILITY, GAMMA ONLY. Older/synthetic files carry no
+            # bg attrs. At exactly-zero xk that is harmless: K_frac is the
+            # literal +0.0 triple regardless of which basis is used, so the XML
+            # cell cannot introduce a basis mismatch into any k-point label.
+            #
+            # At FINITE K it is not harmless. K_frac = solve(B.T, xk) is only
+            # meaningful if B is the SAME basis the stored MillerIndices are
+            # expressed in; taking B from the XML cell instead ASSUMES that
+            # equality rather than reading it, which is exactly the proof
+            # (locked item 2) that the finite-K path rests on. A cell that is
+            # correct to 6 printed digits but not to the last bit would shift
+            # every K_frac by an amount no sum rule can see. So: refuse.
+            if not np.all(xk == 0.0):
+                raise ValueError(
+                    f"{self._wfc} has no MillerIndices bg1/bg2/bg3 attributes "
+                    f"and xk={xk} is not exactly zero. At finite K the "
+                    "reciprocal basis MUST come from the same dataset as the "
+                    "Miller indices, so that K_frac and the indices provably "
+                    "share one basis; deriving it from the XML cell instead is "
+                    "an unverifiable assumption. The XML-cell fallback is "
+                    "permitted only at exactly-Gamma (legacy compatibility)."
+                )
             B = B_xml
             self.bg_source = "xml_cell"
         else:
@@ -258,6 +321,24 @@ class QEHDF5Reader:
         if gamma_only and allow_reconstruct and npol == 1:
             from .halfsphere import needs_reconstruction
             if needs_reconstruction(miller):
+                # The gamma trick reconstructs the missing half sphere from
+                # C(-G) = C(G)*. That identity follows from the wavefunction
+                # being REAL, which holds ONLY at K = 0. At any other k-point
+                # C(-G) is unrelated to C(G)*, so mirroring would invent
+                # coefficients -- and the invented half is a complete partition
+                # of plane waves, so the weights would still sum to 1 and no sum
+                # rule would notice. Exact ==, not a tolerance: the identity is
+                # exact or it is wrong.
+                if not np.all(xk == 0.0):
+                    raise ValueError(
+                        f"{self._wfc} declares gamma_only=True and stores only "
+                        f"a half sphere, but xk={xk} is not exactly zero. "
+                        "Half-sphere reconstruction uses C(-G) = C(G)*, which "
+                        "is valid only for the real wavefunction at Gamma. The "
+                        "metadata is inconsistent (mixed or malformed); "
+                        "refusing to reconstruct rather than fabricate "
+                        "coefficients that would still satisfy the sum rule."
+                    )
                 self._reconstructed = True  # coeffs() mirrors on read
 
         self.k_tol = k_tol

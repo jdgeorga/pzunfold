@@ -46,6 +46,7 @@ from matplotlib.colors import LinearSegmentedColormap  # noqa: E402
 
 from .writer import read_h5  # noqa: E402
 from .geometry import high_symmetry_fracs  # noqa: E402
+from .folding import wrap_centered  # noqa: E402
 
 # --------------------------------------------------------------------------- #
 # Style: OPTIONAL custom fonts / matplotlib style sheet. Both are purely
@@ -80,12 +81,20 @@ def _label(name):
 # --------------------------------------------------------------------------- #
 def _wrap_frac(frac2):
     """Map a fractional 2D point onto its BZ-centered representative (each
-    component wrapped into (-0.5, 0.5]), matching the convention Folding
-    uses (via centered_index) to build the stored kfrac_pc. Needed because
-    high_symmetry_fracs() gives K'=(2/3, 2/3), while the schema stores that
-    same physical point as (-1/3, -1/3) (equivalent mod 1)."""
-    frac2 = np.asarray(frac2, dtype=float)
-    return frac2 - np.round(frac2)
+    component wrapped into (-0.5, +0.5]), matching the convention Folding
+    uses to build the stored kfrac_pc. Needed because high_symmetry_fracs()
+    gives K'=(2/3, 2/3), while the schema stores that same physical point as
+    (-1/3, -1/3) (equivalent mod 1).
+
+    This DELEGATES to :func:`pzunfold.folding.wrap_centered` -- it is not a
+    second implementation. It previously used ``frac - np.round(frac)``, which
+    is ties-to-EVEN and therefore sends the M point (0.5) to +0.5 but 1.5 and
+    -0.5 to -0.5, i.e. it disagrees with wrap_centered at the BZ boundary. Two
+    canonicalisers is the divergence the single-convention rule exists to
+    prevent: the plotter would then look for a stored point that the writer
+    labelled with the opposite boundary representative.
+    """
+    return wrap_centered(np.asarray(frac2, dtype=float))
 
 
 def _nearest_frac_index(kfrac2, target2, tol):

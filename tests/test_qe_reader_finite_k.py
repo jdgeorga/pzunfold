@@ -136,11 +136,54 @@ def test_primary_basis_is_read_from_millerindices_attrs(tmp_path):
     assert np.array_equal(r.bg, B_CELL)
 
 
-def test_primary_basis_falls_back_to_xml_cell_when_absent(tmp_path):
-    pfx = _make_save(tmp_path, [(0.1, 0.0, 0.0)], with_bg=False)
+def test_xml_cell_fallback_is_allowed_ONLY_at_exact_gamma(tmp_path):
+    """Legacy compatibility, and only where it is provably harmless.
+
+    At exactly-zero xk, K_frac is the literal +0.0 triple whichever basis is
+    used, so the XML cell cannot corrupt a k-point label -- and the shipped
+    pre-finite-k fixtures carry no bg attrs, so the fallback must stay.
+    """
+    pfx = _make_save(tmp_path, [(0.0, 0.0, 0.0)], with_bg=False, name="g0")
     r = QEHDF5Reader(pfx)
     assert r.bg_source == "xml_cell"
     assert np.allclose(r.bg, B_CELL)
+    assert np.array_equal(r.meta.K_frac, np.zeros(3))
+
+
+@pytest.mark.parametrize("k_tpiba", [
+    (0.1, 0.0, 0.0), (0.0, 0.0, 1e-12), (-0.25, 0.5, 0.0),
+])
+def test_xml_cell_fallback_is_REFUSED_at_finite_K(tmp_path, k_tpiba):
+    """Locked item 2 must not be bypassable by simply omitting bg.
+
+    Previously any file without bg attrs silently derived K_frac from the XML
+    cell, at ANY k-point -- which discards the proof that xk and MillerIndices
+    share one basis and replaces it with an assumption. At finite K that
+    assumption is load-bearing, so the read must fail rather than guess.
+    """
+    pfx = _make_save(tmp_path, [k_tpiba], with_bg=False, name="nofb")
+    with pytest.raises(ValueError, match="no MillerIndices bg1/bg2/bg3"):
+        QEHDF5Reader(pfx)
+
+
+@pytest.mark.parametrize("keep", [(1,), (2,), (3,), (1, 2), (1, 3), (2, 3)])
+@pytest.mark.parametrize("k_tpiba", [(0.0, 0.0, 0.0), (0.1, 0.0, 0.0)])
+def test_partial_bg_attrs_are_rejected_outright(tmp_path, keep, k_tpiba):
+    """All three or none -- including at Gamma, where nothing else would notice.
+
+    A partial set is corruption, not a legacy file. Treating it as "absent" (the
+    previous behaviour: ``if all(...) else None``) silently swaps in a different
+    reciprocal basis on the strength of a file that is already known to be
+    malformed.
+    """
+    pfx = _make_save(tmp_path, [k_tpiba], name=f"part{''.join(map(str, keep))}"
+                                               f"{'g' if k_tpiba[0] == 0 else 'k'}")
+    with h5py.File(pfx + ".save/wfc1.hdf5", "r+") as f:
+        for j in (1, 2, 3):
+            if j not in keep:
+                del f["MillerIndices"].attrs[f"bg{j}"]
+    with pytest.raises(ValueError, match="PARTIAL reciprocal basis"):
+        QEHDF5Reader(pfx)
 
 
 def test_bg_is_cross_checked_with_allclose_not_byte_equality(tmp_path):
@@ -233,6 +276,41 @@ def test_ik_is_rejected_when_below_one(tmp_path):
     for bad in (0, -1):
         with pytest.raises(ValueError, match="1-based"):
             QEHDF5Reader(pfx, ik=bad)
+
+
+@pytest.mark.parametrize("bad", [1.9, 2.0, "2", "1", np.float64(2.0), 1.0, None,
+                                 [2], (1,), np.array([2])])
+def test_ik_must_be_a_genuine_integer(tmp_path, bad):
+    """``int(ik)`` truncated, parsed and coerced; ``operator.index`` does not.
+
+    ``int(1.9) == 1`` and ``int("2") == 2`` both select a DIFFERENT k-point than
+    the caller named, and nothing downstream can notice: the filename, the HDF5
+    ``ik`` attribute and the XML row would all agree with each other on the
+    wrong index. Floats are rejected even when integral (2.0), because
+    accepting them is what makes 1.9 look like a rounding question rather than
+    a type error.
+    """
+    pfx = _make_save(tmp_path, KPTS)
+    with pytest.raises(TypeError, match="must be an integer"):
+        QEHDF5Reader(pfx, ik=bad)
+
+
+@pytest.mark.parametrize("bad", [True, False, np.bool_(True)])
+def test_ik_rejects_bools(tmp_path, bad):
+    """bool is a subclass of int, so ``operator.index(True)`` is 1 -- silently
+    reading k-point 1 for a caller who passed a flag by mistake."""
+    pfx = _make_save(tmp_path, KPTS)
+    with pytest.raises(TypeError, match="bool"):
+        QEHDF5Reader(pfx, ik=bad)
+
+
+@pytest.mark.parametrize("good", [2, np.int64(2), np.int32(2)])
+def test_ik_accepts_python_and_numpy_integers(tmp_path, good):
+    """The tightening must not break the numpy ints callers actually pass."""
+    pfx = _make_save(tmp_path, KPTS)
+    r = QEHDF5Reader(pfx, ik=good)
+    assert r.ik == 2 and r.ik_row == 1
+    assert np.allclose(r.k_xml_tpiba, KPTS[1], atol=1e-12)
 
 
 def test_ik_beyond_the_xml_rows_is_rejected(tmp_path):
@@ -341,3 +419,49 @@ def test_finite_k_unfold_writes_and_reads_back(tmp_path):
     assert np.allclose(got["kfrac_pc"], f.kfrac_pc, atol=0)
     # schema/version untouched by this feature
     assert got["attrs"]["schema_version"] == "1.0"
+
+
+@pytest.mark.parametrize("K_true", [
+    np.array([1.25, 0.5, 0.0]),      # nonzero integer part on the folded axis
+    np.array([1.0, 0.5, 0.0]),       # the gauge suite's K-outside-the-BZ case
+    np.array([-1.75, 2.0, 0.0]),     # negative integer part
+])
+def test_K_outside_the_first_BZ_survives_the_whole_pipeline_unreduced(tmp_path,
+                                                                     K_true):
+    """END TO END, from the wfc file to the HDF5 attribute: K keeps its q.
+
+    Locked item 6 was guarded in the reader (test_gauge_covariance) and in
+    Folding (test_folding_finite_k), but NOT on the way out through write_h5 --
+    and every K used in a write-path assertion, (0.1, 0.2, 0) and the asymmetric
+    fixture's (0.25, 0.5, 0), happens to be INVARIANT under mod 1, so none of
+    them could see a reduction there. A reduction at that boundary produces a
+    file whose weights, geometry and sum rule are all correct and whose
+    supercell k-point label is wrong: unrecoverable, and invisible to every
+    value check. Hence a K with a nonzero integer part, asserted bitwise.
+    """
+    from pzunfold.folding import Folding, wrap_centered
+    from pzunfold.unfolder import unfold
+    from pzunfold.writer import write_h5, read_h5
+
+    xk = K_true @ B_CELL
+    pfx = _make_save(tmp_path, [xk / (TWOPI / ALAT)], name="unred")
+    r = QEHDF5Reader(pfx)
+    # the reader must already hand back the unreduced value ...
+    np.testing.assert_allclose(r.meta.K_frac, K_true, rtol=0, atol=1e-12)
+    f = Folding(r.meta.sc_cell, np.diag([2, 2, 1]), K_frac=r.meta.K_frac)
+    res = unfold(r, f, bands=[0, 1, 2, 3], vbm_index=0)
+    assert np.allclose(res.weight.sum(axis=1), 1.0, atol=1e-12)
+
+    out = str(tmp_path / "K_outside_bz.h5")
+    write_h5(res, out)
+    got = np.asarray(read_h5(out)["attrs"]["K_frac"], dtype=float)
+
+    # ... and write_h5 must hand it straight through, bit for bit.
+    assert got.tobytes() == np.asarray(f.K_frac, dtype=float).tobytes()
+    np.testing.assert_allclose(got, K_true, rtol=0, atol=1e-12)
+    for name, wrong in (("floor", K_true - np.floor(K_true)),
+                        ("np.mod", np.mod(K_true, 1.0)),
+                        ("wrap_centered", wrap_centered(K_true))):
+        assert not np.allclose(got, wrong, atol=1e-9), (
+            f"K_frac was reduced by '{name}' somewhere between the wfc file and "
+            "the HDF5 attribute; the SC k-point label is lost")

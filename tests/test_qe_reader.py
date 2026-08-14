@@ -35,13 +35,23 @@ def test_non_gamma_accepted(tmp_path):
     save = tmp_path / "k.save"
     save.mkdir()
     shutil.copy(FIX + ".save/wfc1.hdf5", save / "wfc1.hdf5")
+    shutil.copy(FIX + ".save/data-file-schema.xml", save / "data-file-schema.xml")
     xk = np.array([0.1, 0.0, 0.0])           # absolute 1/Bohr, NOT tpiba
+    from pzunfold.io.qe import load_sc_cell_from_xml
+    A, _alat = load_sc_cell_from_xml(str(save / "data-file-schema.xml"))
+    B = reciprocal_lattice(A)
     with h5py.File(save / "wfc1.hdf5", "r+") as f:
         f.attrs["xk"] = xk
-    shutil.copy(FIX + ".save/data-file-schema.xml", save / "data-file-schema.xml")
+        # bg1/bg2/bg3 are MANDATORY at finite K (the XML-cell fallback is
+        # Gamma-only legacy compatibility -- see io/qe.py), and the shipped
+        # fixture predates them, so they are added to this copy. The committed
+        # fixture's bytes are untouched.
+        for j in (1, 2, 3):
+            f["MillerIndices"].attrs[f"bg{j}"] = B[j - 1]
     r = QEHDF5Reader(str(save)[:-5])         # strip ".save"
+    assert r.bg_source == "h5_MillerIndices_attrs"
     assert np.allclose(r.meta.xk, xk, atol=0)
-    want = np.linalg.solve(reciprocal_lattice(r.meta.sc_cell).T, xk)
+    want = np.linalg.solve(B.T, xk)
     assert np.allclose(r.meta.K_frac, want, atol=1e-14)
     assert np.linalg.norm(r.meta.K_frac) > 0
 

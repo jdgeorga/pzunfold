@@ -283,6 +283,30 @@ def test_diag_M_rejects_nonfinite():
             diag_M(np.diag(bad))
 
 
+def test_diag_M_rejects_complex():
+    """np.asarray(M, dtype=float) merely WARNS and drops the imaginary part.
+
+    So diag([1+1j, 1, 1]) used to be accepted as (1, 1, 1) -- a ComplexWarning
+    (easily filtered, and invisible in a -q run) standing between the caller and
+    a silently different supercell transform.
+    """
+    import warnings
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")          # no warning may substitute
+        with pytest.raises(TypeError, match="must be real"):
+            diag_M(np.diag([1 + 1j, 1, 1]))
+        with pytest.raises(TypeError, match="must be real"):
+            diag_M(np.diag(np.array([6, 6, 1], dtype=np.complex128)))
+        with pytest.raises(TypeError, match="must be real"):
+            diag_M(np.diag([6 + 0j, 6 + 0j, 1 + 0j]))   # zero imaginary part too
+
+
+def test_diag_M_rejects_object_dtype():
+    with pytest.raises(TypeError, match="numeric"):
+        diag_M(np.diag(np.array([6, 6, 1], dtype=object)))
+
+
 def test_diag_M_still_rejects_off_diagonal_and_nonpositive():
     with pytest.raises(NotImplementedError):
         diag_M(np.array([[6, 1, 0], [0, 6, 0], [0, 0, 1]]))

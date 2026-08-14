@@ -1,8 +1,9 @@
 # Roadmap
 
-`pzunfold` v1 is deliberately narrow: Γ-only supercell (SC) calculations,
-diagonal SC→PC transform `M`, Quantum ESPRESSO wavefunctions only. This scope
-was chosen because it is exactly what the tool has been validated against
+`pzunfold` is deliberately narrow: **one** supercell (SC) k-point per output file
+(Γ or finite `K` — see item 1, implemented; a genuine SC k-*mesh* is still
+future), diagonal SC→PC transform `M`, Quantum ESPRESSO wavefunctions only. This
+scope was chosen because it is close to what the tool has been validated against
 (the MoS₂/WSe₂ 6×6 heterobilayer study it was extracted from) and because the
 architecture was deliberately shaped with "generalization seams" so every
 item below is an **additive** extension — a new class, a relaxed
@@ -72,16 +73,34 @@ stored in the output schema (`K_frac` root attribute — see `docs/schema.md`).
   SC-fractional offset is `K_frac/diag(M)`. Equivalently, and as implemented:
   `κ = (K_frac + n_c)/diag(M)`.
 - **`centered_index` was deliberately NOT touched.** Its `int -> int` contract
-  is exhaustively pinned by tests, and `frac - round(frac)` is value-identical
-  but not bitwise identical to it in 141 of 528 cases for `m <= 32` (including
-  `m = 5, n = 4`, i.e. production BP with `M = diag(5,1,1)`). The `K` offset is
-  applied in `Folding._build` instead, and `K_frac == 0` takes a separate,
-  bit-for-bit frozen branch so every recorded Γ output still reproduces exactly.
-- **Wrapping convention**, `pzunfold.folding.wrap_centered`: the completed
+  is exhaustively pinned by tests, and wrapping the **raw** residue
+  (`wrap_centered(n/m)`) is value-identical to `centered_index(n,m)/m` but not
+  bitwise identical in 141 of 528 cases for `m <= 32` — including `m = 5, n = 4`,
+  i.e. production BP with `M = diag(5,1,1)`. The `K` offset is applied in
+  `Folding._build` instead, and `K_frac == 0` takes a separate frozen branch.
+  Note honestly what that branch is and is not: wrapping the **already-centered**
+  value is bitwise identical in 0 of 528 cases, so the branch is
+  belt-and-braces rather than strictly necessary (forcing the finite-`K`
+  expression through `K = 0` passes the suite *and* reproduces every registered
+  sha256). It is kept because it decouples 30 registered digests from any future
+  change to `wrap_centered` — a maintenance guarantee, not a numerical necessity.
+  See `docs/methods.md` §7.
+- **ONE wrapping convention**, `pzunfold.folding.wrap_centered`: the completed
   quotient is canonicalised into the half-open window `(-0.5, +0.5]` with ties
   going positive, matching `centered_index`. `frac - np.round(frac)` is *not*
   used: numpy's round is ties-to-even, so it is not a consistent
-  canonicalisation at half-integers.
+  canonicalisation at half-integers. `pzunfold.plot._wrap_frac` **delegates** to
+  it rather than reimplementing it; it previously used the `np.round` form, which
+  returns `-0.5` where `wrap_centered` returns `+0.5`, so the plotter could look
+  for a boundary point the writer had labelled with the opposite representative.
+- **In-repo byte fixture for the hash gate.**
+  `tests/test_registered_gamma_geometry_digest.py` freezes the `kfrac_pc`/`kcart`
+  bytes (as hexadecimal float64 literals transcribed from the registered
+  artifacts, plus a hardcoded sha256) for the two production Γ cases
+  `M = diag(5,1,1)` and `M = diag(4,1,1)`. Unlike the other Γ bit-identity test
+  it does **not** rebuild its expectations with the production helpers, so a
+  change in floating-point evaluation order cannot move both sides of the
+  assertion together while the registered digests break.
 
 **Still future:**
 - Multiple SC `K`-points (a genuine supercell k-mesh) each produce their own
@@ -93,8 +112,22 @@ stored in the output schema (`K_frac` root attribute — see `docs/schema.md`).
   for an offset grid (it works from `kcart`, which carries the offset), but a
   finite-`K` grid generally has no point exactly *on* a high-symmetry point, so
   the returned subset can be empty or sparse.
-- A synthetic finite-`K` fixture (mirroring `tests/make_synthetic_wfc.py`'s
-  known-ground-truth pattern) with a full end-to-end sum-rule assertion.
+**Landed since, no longer future:**
+- The synthetic finite-`K` fixture. `tests/make_asymmetric_finite_k_wfc.py`
+  builds an *asymmetric* one — non-orthogonal cell, `M = diag(2,3,1)` so the two
+  folded axes have different fold factors, `K = (0.25, 0.5, 0)`, the designed
+  k-point at `ik = 2` of three rows with three different eigenvalue ladders, and
+  one folding point on the exact `+1/2` boundary. It imports nothing from
+  `pzunfold`; every expectation in
+  `tests/test_asymmetric_finite_k_fixture.py` is a closed-form literal derived on
+  paper, including a hand-computed **transposed-solve** negative control and a
+  meta-test proving the weight table is not invariant under any plausible wrong
+  bin labelling. That is a falsification oracle, not just a sum-rule assertion.
+- Two further finite-`K` oracles beyond it: exact G-sphere set equality against
+  real QE wavefunctions with `−xk` / `xk·2π/alat` / `xk = 0` negative controls
+  (`tests/test_gsphere_real_finite_k.py` — this one FAILS rather than skips if
+  the real runs are unreachable, deliberately), and gauge covariance under
+  `(K, n) → (K + q, n − q)` (`tests/test_gauge_covariance.py`).
 
 ## 2. Non-diagonal `M`
 

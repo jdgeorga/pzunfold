@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "pzunfold"
 version = "0.1.0"
-description = "Gamma-only supercell band unfolding (Popescu-Zunger) from Quantum ESPRESSO"
+description = "Single-K supercell band unfolding (Popescu-Zunger) from Quantum ESPRESSO"
 readme = "README.md"
 requires-python = ">=3.9"
 license = "BSD-3-Clause"

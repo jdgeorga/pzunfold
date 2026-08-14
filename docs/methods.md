@@ -316,11 +316,65 @@ attributes of the same `MillerIndices` dataset the Miller indices come from, so
 `2π·inv(A_xml)ᵀ` with `allclose` (they are the same basis via different code
 paths and are not bit-identical).
 
+**What the reader refuses, and why each refusal is not optional.** Every one of
+these failure modes produces output whose weights sum to 1, so the sum rule
+cannot be the thing that catches them:
+
+- **A partial `bg1`/`bg2`/`bg3` set.** All three or none. A partial set means the
+  file is corrupt or came from an unknown writer; treating it as "absent" would
+  quietly substitute a different reciprocal basis on the strength of a file
+  already known to be malformed.
+- **No `bg` attributes at finite `K`.** The XML-cell fallback is permitted **only
+  at exactly-zero `xk`**, as legacy compatibility for pre-`bg` files (there,
+  `K_frac` is the literal `+0.0` triple whichever basis is used, so no k-point
+  label can be corrupted). At finite `K`, `K_frac = solve(Bᵀ, xk)` is meaningful
+  only if `B` is the basis the stored Miller indices are actually expressed in;
+  taking it from the XML instead *assumes* the very equality this read exists to
+  establish.
+- **`gamma_only` half-sphere storage with `xk ≠ 0`.** Reconstruction uses
+  `C(−G) = C(G)*`, which follows from the wavefunction being real and therefore
+  holds only at `K = 0`. Elsewhere it would invent half the coefficients — and
+  the invented half is a complete partition of plane waves, so the sum rule would
+  still pass. Exact `==` on `xk`, because the identity is exact or it is wrong.
+- **A non-integral `ik`.** Validated with `operator.index`, not `int()`: `int()`
+  truncates (`1.9 → 1`), parses strings (`"2" → 2`) and accepts `bool`
+  (`True → 1`). Each silently selects a *different* k-point, and nothing
+  downstream notices, because the filename, the HDF5 `ik` attribute and the XML
+  row would all agree with each other on the wrong index.
+
 **Γ stays bit-for-bit.** `K_frac == 0` (exact `==`, never `allclose`) selects a
 frozen branch that runs the original `n_c/diag(M)` expression with no added
-`+0.0` and no re-wrap, because `n_c/m` and `wrap_centered((0 + n_c)/m)` are
-value-identical but *not* bitwise identical for many `(m, n)` — including
-`m = 5, n = 4`, which is production BP.
+`+0.0` and no re-wrap.
+
+The floating-point hazard this protects against is specifically about **which
+quantity is wrapped**, measured exhaustively over all 528 `(m, n)` pairs with
+`m ≤ 32`:
+
+| candidate expression | vs. shipped `centered_index(n,m)/m` |
+|---|---|
+| `wrap_centered(n/m)` — the **raw** residue | differs in the last bit in **141 of 528** |
+| `wrap_centered(centered_index(n,m)/m)` — the **already-centered** value | differs in **0 of 528** |
+
+So it is wrapping the *raw* residue that is unsafe — including `m = 5, n = 4`,
+i.e. production BP with `M = diag(5,1,1)`, where the two are
+`-0x1.999999999999ap-3` and `-0x1.9999999999998p-3` and the registered files
+store the former. Re-wrapping the already-centered value is bitwise identical in
+every measured case, and `centered_index` is left untouched for this reason. Both
+figures are pinned by
+`tests/test_folding_finite_k.py::test_why_centered_index_must_not_be_replaced_by_wrapping_raw_residues`.
+
+**Honest scope of the frozen Γ branch.** Because re-wrapping the already-centered
+value is bitwise identical, the exact-zero branch is **belt-and-braces, not
+strictly necessary**: forcing the finite-K expression `wrap_centered((K + n_c)/M)`
+through `K = 0` passes the entire test suite *and* reproduces every registered
+sha256 in the 30-file gate (verified by deliberate mutation). The branch is kept
+anyway, for one reason worth stating plainly: it **decouples 30 registered
+digests from the future of `wrap_centered`**. Without it, any later change to the
+canonicalisation — a different tie rule, a `floor`-based rewrite, a vectorisation
+that reassociates the arithmetic — would silently invalidate every recorded Γ
+artifact. With it, `wrap_centered` can evolve and the Γ artifacts cannot move.
+That is a maintenance guarantee, not a numerical necessity, and it should not be
+described as one.
 
 ## 8. What this method does *not* do (see `docs/roadmap.md`)
 

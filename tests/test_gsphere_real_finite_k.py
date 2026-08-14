@@ -34,13 +34,27 @@ three wrong variants to FAIL, with the symmetric differences recorded:
                       which is why both cells are in the case list.
 * ``xk = 0``       -- treating a finite-k file as Gamma.
 
-Data
-----
+Data, and why these tests do NOT skip by default
+-----------------------------------------------
 The wavefunctions are real campaign artifacts outside this repository (they
 are ~95 MB each). Only the attributes and the ``MillerIndices`` dataset are
-read -- never ``evc`` -- so the memory cost is a few MB. The tests SKIP if the
-runs are not reachable; set ``PZUNFOLD_REAL_QE_RUNS`` to the directory holding
-the run directories to point them elsewhere.
+read -- never ``evc`` -- so the memory cost is a few MB. Set
+``PZUNFOLD_REAL_QE_RUNS`` to the directory holding the run directories to point
+them elsewhere.
+
+These cases used to call :func:`pytest.skip` when the runs were unreachable.
+That made the strongest oracle in the suite SILENTLY OPTIONAL: with a bogus
+``PZUNFOLD_REAL_QE_RUNS`` the suite reported "passed, 12 skipped" and exited 0,
+so a sign or units regression -- which nothing else in the repository can catch
+-- would ship green. A missing oracle is therefore a FAILURE, not a skip.
+
+If you genuinely cannot reach the QE runs (a fresh clone, CI without the data),
+opt out DELIBERATELY::
+
+    PZUNFOLD_ALLOW_MISSING_REAL_QE_RUNS=1 pytest
+
+and accept that you have not tested the sign or the units of ``xk`` against any
+real data. Skipping must be a decision, not a default.
 """
 import os
 import xml.etree.ElementTree as ET
@@ -56,6 +70,14 @@ _HERE = os.path.dirname(os.path.abspath(__file__))
 _DEFAULT_RUNS = os.path.normpath(
     os.path.join(_HERE, os.pardir, os.pardir, os.pardir, "scratch", "runs"))
 RUNS = os.environ.get("PZUNFOLD_REAL_QE_RUNS", _DEFAULT_RUNS)
+
+_OPT_OUT_ENV = "PZUNFOLD_ALLOW_MISSING_REAL_QE_RUNS"
+SKIP_ALLOWED = os.environ.get(_OPT_OUT_ENV, "").strip().lower() in (
+    "1", "true", "yes", "on")
+
+# Every (prefix, ik) that was actually READ from disk in this session. The guard
+# at the bottom of this module refuses to let the session end with this empty.
+_CASES_RUN = set()
 
 TWOPI = 2.0 * np.pi
 
@@ -108,14 +130,26 @@ def _ecutwfc_hartree(xml_path):
 
 @lru_cache(maxsize=None)
 def _load(prefix, ik):
-    """Reader + the independent ingredients of the G-sphere test."""
+    """Reader + the independent ingredients of the G-sphere test.
+
+    FAILS (does not skip) when the data is unreachable unless the caller has
+    explicitly opted out -- see this module's docstring.
+    """
     wfc = f"{prefix}.save/wfc{ik}.hdf5"
     xml = f"{prefix}.save/data-file-schema.xml"
     if not (os.path.exists(wfc) and os.path.exists(xml)):
-        pytest.skip(
-            f"real finite-k wavefunction not reachable: {wfc}\n"
-            "set PZUNFOLD_REAL_QE_RUNS to the directory holding the QE runs")
+        msg = (f"real finite-k wavefunction not reachable: {wfc}\n"
+               f"RUNS={RUNS} (set PZUNFOLD_REAL_QE_RUNS to the directory "
+               "holding the QE run directories)")
+        if SKIP_ALLOWED:
+            pytest.skip(msg + f"\nskipping because {_OPT_OUT_ENV} is set")
+        pytest.fail(
+            msg + "\nThis is the ONLY test in the suite that pins the sign and "
+            "the units of xk against real QE output, so its absence is a "
+            f"FAILURE, not a skip. Set {_OPT_OUT_ENV}=1 to opt out "
+            "deliberately.", pytrace=False)
     r = QEHDF5Reader(prefix, ik=ik)          # reads attrs + MillerIndices only
+    _CASES_RUN.add((prefix, ik))
     return r, _ecutwfc_hartree(xml)
 
 
@@ -222,3 +256,27 @@ def test_recorded_K_frac_on_real_files(case):
     wrong = np.linalg.solve(np.asarray(r.bg, float).T,
                             r.meta.xk * (TWOPI / case.alat))
     assert not np.allclose(r.meta.K_frac, wrong, atol=1e-6)
+
+
+# --------------------------------------------------------------------------- #
+# THE GUARD. Without it this whole module is silently optional.
+# --------------------------------------------------------------------------- #
+def test_the_real_data_oracle_actually_ran():
+    """At least one -- in fact every -- real case must have been READ from disk.
+
+    Deliberately re-loads every case itself (``_load`` is cached, so this costs
+    nothing) rather than merely inspecting a counter left behind by the tests
+    above. That makes the guard independent of collection order and of ``-k``
+    selection: it cannot be satisfied by a session in which no real file was
+    ever opened, and it cannot fail spuriously in a session where the tests
+    above were deselected.
+
+    ``_load`` fails rather than skips when the data is unreachable, so with a
+    bogus ``PZUNFOLD_REAL_QE_RUNS`` this module now turns the suite RED instead
+    of reporting "passed, 12 skipped".
+    """
+    for case in CASES:
+        _load(case.prefix, case.ik)
+    assert len(_CASES_RUN) == len(CASES), (
+        f"only {len(_CASES_RUN)} of {len(CASES)} real finite-k cases were "
+        f"actually read from disk: {sorted(_CASES_RUN)}")

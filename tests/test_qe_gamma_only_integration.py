@@ -13,6 +13,7 @@ import os
 
 import h5py
 import numpy as np
+import pytest
 
 from pzunfold.io.qe import QEHDF5Reader
 from pzunfold.folding import bin_of_miller
@@ -134,6 +135,52 @@ def test_gamma_only_halfsphere_reconstructed_end_to_end(tmp_path):
     bins = bin_of_miller(reader.miller, M666)
     assert 14 in bins
     assert 28 in bins
+
+
+def _patch_to_finite_k(prefix, xk):
+    """Give the half-sphere fixture a nonzero xk (and the mandatory bg attrs)."""
+    from pzunfold.geometry import reciprocal_lattice
+    B = reciprocal_lattice(A_PC)
+    with h5py.File(prefix + ".save/wfc1.hdf5", "r+") as f:
+        f.attrs["xk"] = np.asarray(xk, dtype=float)
+        for j in (1, 2, 3):
+            f["MillerIndices"].attrs[f"bg{j}"] = B[j - 1]
+    return B
+
+
+@pytest.mark.parametrize("xk", [
+    [0.1, 0.0, 0.0], [0.0, 0.0, 1e-14], [-0.05, 0.2, 0.0],
+])
+def test_gamma_only_reconstruction_refused_at_nonzero_xk(tmp_path, xk):
+    """C(-G) = C(G)* holds ONLY at Gamma, so half-sphere storage + xk != 0 is
+    malformed metadata and must raise -- not fabricate the missing half.
+
+    This is the dangerous case precisely because the fabricated half is a
+    COMPLETE partition of plane waves: the weights would still sum to 1 and the
+    sum rule, the norm and every "weights in [0,1]" check would pass, so nothing
+    downstream could detect that half the coefficients were invented. Both the
+    HDF5 and the XML here claim gamma_only=true, i.e. they AGREE -- the existing
+    h5-vs-xml mismatch check cannot see this.
+    """
+    prefix = _prefix(tmp_path)
+    _patch_to_finite_k(prefix, xk)
+    with pytest.raises(ValueError, match="not exactly zero"):
+        QEHDF5Reader(prefix)
+
+
+def test_gamma_only_at_nonzero_xk_is_readable_with_reconstruction_gated_off(tmp_path):
+    """The refusal is scoped to RECONSTRUCTION, not to reading the file.
+
+    With allow_reconstruct=False no coefficient is invented, so there is nothing
+    to be wrong about; the caller gets the raw half sphere it asked for.
+    """
+    prefix = _prefix(tmp_path)
+    B = _patch_to_finite_k(prefix, [0.1, 0.0, 0.0])
+    r = QEHDF5Reader(prefix, allow_reconstruct=False)
+    assert r.miller.shape[0] == IGWX_HALF
+    np.testing.assert_allclose(
+        r.meta.K_frac, np.linalg.solve(B.T, np.array([0.1, 0.0, 0.0])),
+        rtol=0, atol=1e-14)
 
 
 def test_gamma_only_reconstruction_gated_off_by_allow_reconstruct(tmp_path):

@@ -2,20 +2,26 @@
 
 `pzunfold` recovers a **primitive-cell effective band structure (EBS)** from
 a **supercell** density-functional-theory (DFT) calculation at a single
-supercell k-point (typically Γ), using the Popescu–Zunger method, **without
-recomputing the primitive cell**.
+supercell k-point — Γ **or any finite `K`** — using the Popescu–Zunger method,
+**without recomputing the primitive cell**.
 
 Concretely: you ran a large supercell calculation (a moiré superlattice, an
 alloy supercell, a heterostructure repeat cell — anything that is an integer
-repetition of some smaller primitive cell) at the Γ point, and you want an
+repetition of some smaller primitive cell), and you want an
 E-vs-k band structure in the *primitive*-cell Brillouin zone, the way you'd
 get it if you had run the small cell directly. `pzunfold` reads the
 supercell's plane-wave wavefunction, partitions its plane-wave coefficients
 by Miller index modulo the supercell→primitive transform `M`, and writes an
 HDF5 file of per-band, per-primitive-k-point spectral weight — the
 Popescu–Zunger spectral function, specialized (exactly, not
-approximately) to the Γ + diagonal-`M` case. See `docs/methods.md` for the
-full derivation.
+approximately) to the single-`K` + diagonal-`M` case. See `docs/methods.md`
+for the full derivation.
+
+At Γ the `det(M)` primitive k-points are `n_c/diag(M)`; at finite `K` they are
+the same grid **offset** by `K/diag(M)`, i.e. `κ = (K + n_c)/diag(M)`. `K` is
+read from the wavefunction (`--ik` selects the k-point), is SC-fractional, and is
+never reduced mod 1 — see `docs/methods.md` §7. Unfolding a genuine supercell
+k-*mesh* (the union of one offset grid per `K`) is still future work.
 
 - **Method:** V. Popescu and A. Zunger, Phys. Rev. B **85**, 085201 (2012).
   `pzunfold` claims **no new theory** — see "Relation to prior art" below.
@@ -107,8 +113,14 @@ usable directly as a library — the CLI is a thin wrapper around it:
 import numpy as np
 from pzunfold import QEHDF5Reader, Folding, unfold, write_h5
 
-reader = QEHDF5Reader("path/to/prefix")            # <prefix>.save/...
-folding = Folding(reader.meta.sc_cell, np.diag([6, 6, 1]))
+reader = QEHDF5Reader("path/to/prefix", ik=1)      # <prefix>.save/wfc<ik>.hdf5
+# ALWAYS pass K_frac=reader.meta.K_frac. It defaults to (0, 0, 0) for backwards
+# compatibility, so OMITTING it at a finite-K wavefunction silently builds Gamma
+# geometry: correct weights attached to the wrong primitive k-points, with a
+# passing sum rule and nothing else to warn you. `pzunfold unfold` (the CLI)
+# always threads it through; do the same in library code.
+folding = Folding(reader.meta.sc_cell, np.diag([6, 6, 1]),
+                  K_frac=reader.meta.K_frac)
 result = unfold(reader, folding, vbm_index=0)      # UnfoldResult
 write_h5(result, "out.h5")                          # docs/schema.md contract
 ```

@@ -34,11 +34,27 @@ or, matching CI/the exact interpreter used in development:
 env -u PYTHONPATH PYTHONNOUSERSITE=1 MPLBACKEND=Agg python -m pytest -v
 ```
 
-The suite is entirely offline (no QE, no MPI, no HPC allocation, no network
-access) and runs in well under a minute — see `tests/make_synthetic_wfc.py`
-for the small deterministic fixture most tests build on, and
-`examples/synthetic/` for the same fixture used as a documented, runnable
-quickstart.
+The suite needs no QE run, no MPI, no HPC allocation and no network access, and
+runs in well under a minute — see `tests/make_synthetic_wfc.py` for the small
+deterministic fixture most tests build on, and `examples/synthetic/` for the same
+fixture used as a documented, runnable quickstart.
+
+### One exception: `tests/test_gsphere_real_finite_k.py` needs real QE data
+
+That module regenerates Quantum ESPRESSO's own plane-wave set from `xk` and
+demands **exact set equality**, with `−xk`, `xk·2π/alat` and `xk = 0` as negative
+controls. It is the only test in the repository that pins the **sign** and the
+**units** of the k-point against real output, so it **fails** — it does not skip
+— when the wavefunctions are unreachable. Point it somewhere else with
+`PZUNFOLD_REAL_QE_RUNS=/path/to/runs`, or opt out deliberately:
+
+```bash
+PZUNFOLD_ALLOW_MISSING_REAL_QE_RUNS=1 pytest
+```
+
+Opting out is a decision, not a default: a bogus path used to yield
+"passed, 12 skipped" and exit 0, which meant a sign or units regression could
+ship green. If you set that variable, you have not tested either property.
 
 ## Making a change
 

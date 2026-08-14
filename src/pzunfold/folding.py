@@ -29,6 +29,16 @@ def diag_M(M):
     M = np.asarray(M)
     if M.shape != (3, 3):
         raise ValueError("M must be 3x3")
+    # BEFORE the float cast: numpy would merely warn (ComplexWarning) and drop
+    # the imaginary part, so diag([1+1j, 1, 1]) would be accepted as (1, 1, 1).
+    # A complex M is not a supercell transform; it is a caller error.
+    if np.issubdtype(M.dtype, np.complexfloating):
+        raise TypeError(
+            f"M must be real; got complex dtype {M.dtype}. The imaginary part "
+            "is not discarded for you."
+        )
+    if M.dtype == object:
+        raise TypeError(f"M must be a numeric array; got dtype {M.dtype}")
     Mf = np.asarray(M, dtype=float)
     if not np.all(np.isfinite(Mf)):
         raise ValueError(f"M entries must be finite, got\n{M}")
